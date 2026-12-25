@@ -25,6 +25,7 @@ The animation above uses the native C player with simulated inputs. The blue dot
 | A C compiler and CMake | [Render one frame](examples/esp32-minimal/README.md#english) with no Python, model downloads or hardware |
 | A front-facing PNG, JPEG or WebP | [Quick Face Studio](#quick-face) for blinks, speech and head movement |
 | Layered SVGs and animation tracks | [Motion Rig](#motion-rig) for pivots, deformation and view switching |
+| Multi-view layered PNG atlases (`manifest.json`) | [2.5D Stage & RIG2](examples/rig2/README.md) for VMD/VRMA dance playback and Bluetooth audio sync |
 | A board and your own LCD driver | [Minimal ESP-IDF player](#esp32) with a single display callback |
 
 ## Render one frame
@@ -62,19 +63,61 @@ The screenshot uses the [calibrated Lihe example](examples/quick-face-bust/READM
 
 ## Motion Rig
 
-<img src="docs/images/roster_showcase_live.png" width="240" align="right" alt="Full-body character running in Roster Showcase">
+To make a character walk across the screen, turn and run back, author the views and gait clips first. The player selects a view for each heading and advances the gait according to distance traveled. These host renders use assets from [Roster Showcase](projects/roster_showcase/README.md).
 
-Define parts in SVG, set up pivots and view mappings in [Tidewatch](examples/host-avatar-scene/tidewatch.scene.json), and share [one wave motion](examples/host-avatar-scene/wave.motion.json) across three views.
+| Mochi · walk and run | Lili · wave and smile | Dafeiyu · follow touch |
+| :---: | :---: | :---: |
+| ![Mochi walks right, turns and runs left](docs/images/motion-mochi_inspector.gif) | ![Lili winks and waves in a straw hat, then raises both hands and smiles in a winter outfit](docs/images/motion-lili.gif) | ![Dafeiyu leans and reaches toward the blue dot](docs/images/motion-dafeiyu.gif) |
+| 22 views and stride control | Picnic dress and winter coat | Blue dot shows simulated touch |
+
+Dafeiyu features the character 溟月 by 上善无形, with rigging based on work by ZipZipPipe. The animation is shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Lili is for non-commercial technical demonstrations only. [Asset notices](THIRD_PARTY_NOTICES.md)
+
+### Choose an authoring path
+
+| Goal | Quick Face | Motion Rig |
+| --- | --- | --- |
+| Starting material | One front-facing portrait | Layered SVGs, pivots and tracks |
+| Expression and interaction | Calibrate eyes and mouth for blinks, speech and head movement | Bind facial expressions, limbs and live input to separate channels |
+| Turns and walking | Designed for front-facing portraits | Supply views and gaits, with optional outfits |
+
+Both paths produce EMS1 bundles. The player switches between views and outfits present in a bundle. The scene compiler does not infer a back view, hidden limbs or a walk cycle from a single PNG.
+
+**Combining motion at runtime.** Parent nodes carry props with an arm, and textured meshes deform clothing. Separate action layers let speech respond to audio levels while the body follows a clip. On the device, touch or BMI270 input can drive gaze, head and shoulder movement. The [roster catalog](projects/roster_showcase/assets/catalog.json) maps outfits to models and skins.
+
+### Adjust one binding across three views
+
+[Tidewatch](examples/host-avatar-scene/tidewatch.scene.json) shares [one 1.6-second wave](examples/host-avatar-scene/wave.motion.json) across three views. The left-facing view draws the sleeve and prism behind the jacket.
+
+![Tidewatch waving in sync at 270, 0 and 90 degrees](docs/images/tidewatch.gif)
+
+1. **Draw the parts.** Give each movable shape in the [SVG](examples/host-avatar-scene/tidewatch-front.svg) an ID such as `sleeve` or `helmet`.
+2. **Set pivots.** In `.scene.json`, parent the sleeve node `carrier` to the chest. Each view can override pivots and draw order. The prism follows the arm and uses a `curve_spring` deformer.
+3. **Animate.** Keyframe `arm_wave` in `.motion.json`. Change the `carrier` rotation binding's `scale` from `0.38` to `0.20` in the scene. The front and right views show a smaller wave with the same timing.
+
+Build the scene and verify the three views with the native loader from the repository root.
 
 ```sh
-mkdir -p build
+cmake -S components/emote_motion -B build/host
+cmake --build build/host -j
 python3 tools/compile_scene.py examples/host-avatar-scene/tidewatch.scene.json \
   --ems1 build/tidewatch.ems1 --all-views
+build/host/emote_scene_loader_tests build/tidewatch.ems1
 ```
 
-[Roster Showcase](projects/roster_showcase/README.md) demonstrates turning, walking, outfit changes and touch or IMU input. Each character needs its own views and motion tracks.
+[Preview and compare frames](examples/host-avatar-scene/README.md#preview) · [Stride and turn API](components/emote_motion/include/emote_motion/widget/em_scene_locomotion.h) · [Touch and BMI270 response](projects/roster_showcase/main/parallax_follow.h) · [Device screenshot](docs/images/roster_showcase_live.png)
 
-<br clear="right">
+### 2.5D Skeletal Stage & RIG2 (Bluetooth Dual-Idol)
+
+Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repository includes a **2.5D skeletal stage pipeline** (`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`) built on `emote_motion`. It drives full-body dances and lip-sync from pre-packed VMD/VRMA motion banks and live Bluetooth A2DP beat/vocal analysis.
+
+The stage switches live between the native 16-view EMS1 role (`tianyi_live.ems1`) and data-driven **RIG2** roles ([Ningxiaoyou example](examples/rig2/README.md) with [shared HND1 hand poses](examples/rig2-hands/README.md)). See [RIG2 packaging notes](tools/rig2/registered_art.md).
+
+```sh
+cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
+cmake --build build/stage-check --target stage_vmd_test stage_inject -j
+python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json build/stage-check/ning.rig2
+build/stage-check/stage_vmd_test projects/tianyi_stage/wardrobe/tianyi_live.ems1 projects/tianyi_vmd/main build/stage-check/ning.rig2 --expect-mouth
+```
 
 ## ESP32
 
@@ -100,6 +143,7 @@ The following apps require `MOSAICO_VIBE_ROOT` pointing to an esp-mosaico-vibe c
 | --- | --- |
 | [Ten portraits](projects/quick_face_showcase/README.md) | `idf.py --preview -C projects/quick_face_showcase build` |
 | [Full-body characters](projects/roster_showcase/README.md) | `idf.py --preview -C projects/roster_showcase build` |
+| [Bluetooth dual-idol stage](examples/rig2/README.md) | `idf.py -C projects/tianyi_stage -DTIANYI_SECOND_ROLE=.../ning.rig2 -DTIANYI_HAND_ATLAS=.../hands.bin build` |
 | [XiaoZhi voice assistant](projects/xiaozhi_dafeiyu/README.md) | `./projects/xiaozhi_dafeiyu/build.sh` |
 
 ## Agent skills

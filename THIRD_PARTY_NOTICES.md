@@ -22,6 +22,12 @@
 - **莉莉（`lili_native.ems1`）**
   - 随本演示工程分发，**仅作非商业性技术演示使用**；目前未附独立的商业再分发授权。
 
+## Motion Rig 演示图
+
+- `docs/images/motion-dafeiyu.gif` 由仓库中的大肥鱼模型和模拟触摸输入渲染，叠加蓝色指示点。角色「溟月」原作者为上善无形，绑定参考 ZipZipPipe，动图沿用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。
+- `docs/images/motion-lili.gif` 由莉莉的草帽野餐裙（`wave`）和奶白绒领冬装（`happy`）渲染，仅作非商业性技术演示。
+- `docs/images/motion-mochi_inspector.gif` 和 `docs/images/tidewatch.gif` 分别使用本仓库的 Mochi 和 Tidewatch 原创示例。
+
 ## 原创示例资产
 
 - **`examples/host-avatar-scene/`**（`tidewatch`、`clayfox`）：仓库原创极简 SVG 示例。

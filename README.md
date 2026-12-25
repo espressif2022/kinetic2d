@@ -25,6 +25,7 @@
 | CMake 和 C11 编译器 | 在电脑上播放已打包的角色，无需 Python 或开发板 | [渲染第一帧](#first-frame) |
 | 一张正面 PNG、JPEG 或 WebP | 校准双眼和嘴线，预览呼吸、眨眼、口型与头部跟随 | [栗禾 · 从原图到 EMS1](examples/quick-face-bust/README.md) |
 | 分层 SVG、部件支点和动作设计 | 编排动作轨道，切换视角，控制部件遮挡与形变 | [潮汐观察员 · 三视角挥手](examples/host-avatar-scene/README.md) |
+| 多视角分层 PNG 图集与 `manifest.json` | 编译规范化 RIG2 角色，接入 2.5D 骨骼舞蹈与蓝牙舞台 | [柠小柚 · RIG2 与双歌姬舞台](examples/rig2/README.md) |
 | 已编译的 EMS1 或自己的显示驱动 | 加载场景，输入音量和触摸位置，渲染到 RGB565 缓冲区 | [最小 ESP-IDF 示例](examples/esp32-minimal/README.md) |
 
 <a id="first-frame"></a>
@@ -67,19 +68,61 @@ python3 tools/quick_face/serve.py
 <a id="motion-rig"></a>
 ## Motion Rig · 编排全身动作
 
-<img src="docs/images/roster_showcase_live.png" width="290" align="right" alt="Roster Showcase 圆屏全身角色演示">
+想让角色走到屏幕另一侧、转身再跑回来？先为它准备正面、侧面和背面等视角，再让播放器根据方向选图、按移动距离推进步态。下面三个例子取自 [Roster Showcase](projects/roster_showcase/README.md)，由主机端 C 播放器渲染。
 
-用 SVG 标出可动部件，在 `motion.scene/1` 中登记视角、支点和部件映射，再用 `motion.actions/1` 定义通道与关键帧。以 [Tidewatch](examples/host-avatar-scene/tidewatch.scene.json) 为例，正面、左侧和右侧共享一条[挥手动作](examples/host-avatar-scene/wave.motion.json)。
+| Mochi · 转身与走跑 | 莉莉 · 挥手与欢笑 | 大肥鱼 · 触摸跟随 |
+| :---: | :---: | :---: |
+| ![Mochi 向右走，转身后向左跑](docs/images/motion-mochi_inspector.gif) | ![莉莉戴草帽眨眼挥手，换上奶白冬装后举起双手眯眼笑](docs/images/motion-lili.gif) | ![大肥鱼跟随蓝点转头、侧倾和抬手](docs/images/motion-dafeiyu.gif) |
+| 22 个视角，按步幅移动 | 草帽野餐裙与奶白绒领冬装 | 蓝点代表模拟触摸位置 |
+
+大肥鱼原画角色「溟月」由上善无形创作，绑定参考 ZipZipPipe，动图按 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 分享。莉莉仅供非商业技术演示。[素材说明](THIRD_PARTY_NOTICES.md)
+
+### 先选制作方式
+
+| 需求 | Quick Face | Motion Rig |
+| --- | --- | --- |
+| 起始素材 | 一张正面头像或胸像 | 分层 SVG、节点支点和动作轨道 |
+| 表情与交互 | 校准眼嘴，驱动眨眼、口型和头肩跟随 | 将表情、肢体和实时输入绑定到各自的通道 |
+| 转身与行走 | 以正面表情为主 | 手工提供视角与步态，可配合多套造型 |
+
+两条路线都输出 EMS1。播放器能切换模型里已有的视角和造型。仓库提供场景编译器与示例，单张 PNG 不会自动生成背面、被遮挡的肢体或整套步态。
+
+**运行时如何组合动作？** 节点层级让道具跟随手臂，纹理网格让衣物局部形变。分层动作可以把身体动作和音量驱动的口型分开控制。板端还可以把触摸或 BMI270 倾斜量映射到视线、头部和肩膀。换装由[角色目录](projects/roster_showcase/assets/catalog.json)选择模型与造型。
+
+### 调一次挥手幅度，看三个视角
+
+[潮汐观察员](examples/host-avatar-scene/tidewatch.scene.json) 的左侧、正面和右侧共用一条 [1.6 秒的挥手动作](examples/host-avatar-scene/wave.motion.json)。注意左侧视图的绘制顺序，外套会挡住袖子和棱镜。
+
+![Tidewatch 的 270°、0°、90° 三个视角同步挥手](docs/images/tidewatch.gif)
+
+1. **画部件**　在 [SVG](examples/host-avatar-scene/tidewatch-front.svg) 中用 `sleeve`、`helmet` 等 ID 标记可动部件。
+2. **设支点**　在 `.scene.json` 中把袖子节点 `carrier` 挂到胸部，分别设置各视角的支点和绘制顺序。棱镜作为子节点跟随手臂，`curve_spring` 控制局部形变。
+3. **编动作**　在 `.motion.json` 中为 `arm_wave` 通道写入关键帧。试着把场景中 `carrier` 的旋转绑定 `scale` 从 `0.38` 改为 `0.20`，正面和右侧能看到挥手幅度变小，节奏保持不变。
+
+在仓库根目录编译并用 C 加载器检查三个视角：
 
 ```sh
-mkdir -p build
+cmake -S components/emote_motion -B build/host
+cmake --build build/host -j
 python3 tools/compile_scene.py examples/host-avatar-scene/tidewatch.scene.json \
   --ems1 build/tidewatch.ems1 --all-views
+build/host/emote_scene_loader_tests build/tidewatch.ems1
 ```
 
-[完整示例](examples/host-avatar-scene/README.md) 包括 C 加载器验证。[Roster Showcase](projects/roster_showcase/README.md) 展示多视角转身、走跑、换装、触控和 BMI270 倾斜交互。可用动作取决于角色实际提供的视角和轨道。
+[查看实帧和修改前后对比](examples/host-avatar-scene/README.md#preview) · [步幅与转向接口](components/emote_motion/include/emote_motion/widget/em_scene_locomotion.h) · [触摸与 BMI270 跟随实现](projects/roster_showcase/main/parallax_follow.h) · [全身角色实机截图](docs/images/roster_showcase_live.png)
 
-<br clear="right">
+### 2.5D 骨骼舞台与 RIG2（蓝牙双歌姬）
+
+除走 `em_scene_player` 的 Quick Face 和 Motion Rig 外，仓库还收录了基于 `emote_motion` 的 **2.5D 骨骼舞台链路**（`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`），用离线 VMD/VRMA 动作包与蓝牙 A2DP 实时节拍/人声分析驱动全身舞蹈与口型。
+
+舞台同时支持原生 16 视角 EMS1（洛天依 `tianyi_live.ems1`）和面向新角色的数据驱动 **RIG2** 格式（[柠小柚示例](examples/rig2/README.md)与[共享五姿态手型 HND1](examples/rig2-hands/README.md)），详见 [RIG2 打包与接入说明](tools/rig2/registered_art.md)。
+
+```sh
+cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
+cmake --build build/stage-check --target stage_vmd_test stage_inject -j
+python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json build/stage-check/ning.rig2
+build/stage-check/stage_vmd_test projects/tianyi_stage/wardrobe/tianyi_live.ems1 projects/tianyi_vmd/main build/stage-check/ning.rig2 --expect-mouth
+```
 
 <a id="agent"></a>
 ## 用 AI 助手制作
@@ -118,6 +161,7 @@ idf.py -C examples/esp32-minimal build
 | --- | --- | --- |
 | [Quick Face Showcase](projects/quick_face_showcase/README.md) | 胸像轮播、模拟口型 | `idf.py --preview -C projects/quick_face_showcase build` |
 | [Roster Showcase](projects/roster_showcase/README.md) | 全身动作、多视角与交互 | `idf.py --preview -C projects/roster_showcase build` |
+| [蓝牙双歌姬舞台](examples/rig2/README.md) | 蓝牙 A2DP 节拍舞蹈、洛天依（EMS1）与柠小柚（RIG2）切换 | `idf.py -C projects/tianyi_stage -DTIANYI_SECOND_ROLE=.../ning.rig2 -DTIANYI_HAND_ATLAS=.../hands.bin build` |
 | [小智数字人](projects/xiaozhi_dafeiyu/README.md) | 将语音、触摸和表情接入应用 | `./projects/xiaozhi_dafeiyu/build.sh` |
 
 先加载 ESP-IDF 6.2 环境，设置 `MOSAICO_VIBE_ROOT` 指向带板级依赖的 `esp-mosaico-vibe` 工作区。实测 ESP-IDF 提交为 `7b9cc1ac79f865983f59bb8ff3ff43eb74ff1dbe`。只有小智工程需要初始化上游子模块。切换应用前阅读对应项目的分区与更新说明。
