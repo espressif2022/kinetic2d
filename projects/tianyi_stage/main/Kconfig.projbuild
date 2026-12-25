@@ -1,0 +1,30 @@
+menu "Tianyi stage"
+config TIANYI_PREVIEW_CLIP
+    string "Loop this EMS1 clip for on-device rehearsal"
+    default ""
+    help
+        Enter an action ID, for example editor_mic_lift, to play it on boot.
+        Leave empty for the music-driven stage.
+
+config TIANYI_STAGE_CORRECTIONS
+    bool "Experimental angle correction and approved dance bridges"
+    default n
+    help
+        Enable the registered head UV corrections and two offline pose bridges
+        for the current four VMD banks. Requires another A2DP stability run.
+config TIANYI_SBC_MAX_BITPOOL
+    int "Maximum SBC bitpool advertised by the Bluetooth sink"
+    range 2 250
+    default 45
+    help
+        Limit the SBC capability advertised during AVDTP discovery. Set 250
+        to use the built-in decoder's default. Sources may cache an older
+        capability. Check the negotiated maximum in the StageBT log.
+
+config TIANYI_HCI_DIAGNOSTICS
+    bool "Log timestamped Bluetooth HCI and PCM counters"
+    default n
+    help
+        Observe inbound Classic ACL traffic before Bluedroid and emit one
+        counter snapshot per second during A2DP. Captures no payload.
+endmenu

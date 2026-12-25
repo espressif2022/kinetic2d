@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星夜现场 · 洛天依</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 28% 40%,#272350,transparent 60%),#0b0d1b;color:#f5f4ff;font:15px system-ui,sans-serif;min-height:100vh;display:grid;place-items:center}
+main{width:min(94%,1000px);padding:30px 0}
+header,footer,.row{display:flex;align-items:center;gap:10px}
+header{margin-bottom:22px}
+h1{font-size:24px;margin:0 auto 0 0;letter-spacing:3px}
+small{font-size:11px;font-weight:600;color:#90ecdf;letter-spacing:2px}
+section{display:grid;grid-template-columns:1.45fr 1fr;align-items:center;gap:4%}
+canvas{display:block;width:100%;aspect-ratio:1;border-radius:22px;touch-action:none;cursor:grab;box-shadow:0 15px 60px #02051799}
+canvas:active{cursor:grabbing}
+aside{min-width:0}
+h2{font-size:16px;letter-spacing:1px;margin:27px 0 12px}
+h2:first-child{margin-top:0}
+button{font:inherit;font-size:14px;cursor:pointer;color:#e3e3fa;border:1px solid #ffffff18;border-radius:13px;background:#ffffff09;padding:11px 14px;transition:.15s}
+button:hover{background-color:#ffffff18}
+button:active{transform:scale(.94)}
+button[aria-pressed=true]{border-color:#99f1e4;box-shadow:0 0 0 1px #99f1e4 inset;background-color:#28515a55;color:white}
+.row button{flex:1;padding:12px 0}
+#scenes button{height:105px;background:linear-gradient(transparent,#070926ec),var(--pic) center/cover;padding-top:65px;font-weight:bold}
+#scenes button:first-child{--pic:radial-gradient(ellipse at bottom,#e588ff,transparent 76%),repeating-conic-gradient(from 154deg at 50% -10%,#464496 0 8deg,#20275c 9deg 19deg)}
+#mics svg{display:block;margin:0 auto 5px;width:42px;height:42px}
+#cues{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#cues button{padding:13px 0}
+footer,p{color:#aaaac9;font-size:13px;line-height:1.9}
+footer{margin-top:14px}
+footer b{color:#99f1e4}
+#queue{margin-left:auto;color:#ffcee9}
+p{margin:18px 0 0}
+@media(max-width:760px){main{max-width:520px;padding:16px 0}section{display:block}aside{margin-top:16px}h1{font-size:19px}header small{display:none}header{margin-bottom:12px}h2{margin:14px 0 8px}#scenes button{height:72px;padding-top:36px}#mics svg{display:inline-block;vertical-align:middle;width:28px;height:28px;margin:0 4px 0 0}}
+</style>
+<main>
+<header><svg width="36" height="36" viewBox="0 0 36 36" fill="#99f1e4"><path d="M16 1Q17 16 32 18Q17 20 16 35Q14 20 0 18Q14 16 16 1"/><circle cx="30" cy="6" r="4" fill="#e5bbff"/></svg><h1>星夜现场</h1><small>LUO TIANYI　 /　120 BPM</small><button id="sound">♫ 开音乐</button><button id="play">暂停</button></header>
+<section><div>
+<canvas width="480" height="480" aria-label="洛天依互动舞台"></canvas>
+<footer><b>● 洛天依</b><span id="now">准备登台</span><span id="queue"></span></footer>
+</div><aside>
+<h2>舞台</h2>
+<div class="row" id="scenes"><button>星夜剧场</button><button style="--pic:url(/rooftop.png)">霓虹天台</button><button style="--pic:url(/coast.png)">落日海岸</button></div>
+<h2>换支话筒</h2><div class="row" id="mics"></div>
+<h2>点演</h2><div id="cues"></div>
+<p>点头眨眼，点话筒换麦，点舞台两侧打招呼。<br>横拖转身，上滑抛麦，下滑谢幕。重复点演还有变奏。</p>
+</aside></section>
+</main>
+<audio loop></audio>
+<script>
+const $=s=>document.querySelector(s), canvas=$('canvas'),ctx=canvas.getContext('2d'),audio=$('audio')
+const track=fetch("/loop.mp3").then(r=>r.blob()).then(blob=>{audio.src=URL.createObjectURL(blob)})
+const names={mic_sing:'举麦轻唱',wave_sweep:'挥手',earpiece_listen:'侧耳听',heart_beam:'比心',chorus_cheer:'应援',encore_jump:'跳跃',side_stage_cruise:'侧步巡场',mic_toss_catch:'抛麦接麦',toss_360_catch:'旋身接麦',back_180_reveal:'回眸',chorus_star_jump:'星跳',drop_kick_save:'踢麦救场',twintail_sway:'轻摆',curtain_bow:'谢幕'}
+const label=a=>names[a.replace(/^idol_/,'')]||'准备登台'
+let scene=0,mic=-1,cue=0,gesture={},yaw=0,t=0,paused=false,music=false,start=null
+const mics=['星银','桃心','极光']
+$('#mics').innerHTML=mics.map((name,i)=>`<button><svg viewBox="0 0 48 48"><g transform="rotate(36 24 24)" fill="${['#bbcbe4','#fc8fb8','#67d8fa'][i]}"><path d="M18 19h12l-3 25h-6z"/><circle cx="24" cy="13" r="11"/><path d="M18 25h12" stroke="#272543" stroke-width="3"/><text x="24" y="18" text-anchor="middle" fill="${i===2?'gold':'white'}">${['✦','♥','★'][i]}</text></g></svg>${name}</button>`).join('')
+$('#cues').innerHTML=['挥手','比心','巡场','抛麦','跳跃','转身','侧耳','谢幕'].map(n=>'<button>'+n+'</button>').join('')
+function mark(id,k){[...$(id).children].forEach((b,i)=>b.setAttribute('aria-pressed',i===k))}
+function bind(id,fn){[...$(id).children].forEach((b,i)=>b.onclick=()=>{fn(i);if(paused)toggle()})}
+bind('#scenes',i=>{scene=i;mark('#scenes',i)})
+bind('#mics',i=>mic=i)
+bind('#cues',i=>cue=i+1)
+mark('#scenes',0)
+async function sync(){
+ await track
+ $('#sound').textContent=music?'♫ 关音乐':'♫ 开音乐'
+ if(paused||!music)return audio.pause()
+ audio.currentTime=t%32
+ audio.play().catch(()=>{if(!paused&&music)$('#sound').textContent='音乐未播放'})
+}
+function toggle(){paused=!paused;$('#play').textContent=paused?'继续':'暂停';sync()}
+$('#play').onclick=toggle
+$('#sound').onclick=()=>{music=!music;sync()}
+function point(e){
+ const r=canvas.getBoundingClientRect()
+ return {x:(e.clientX-r.left)*480/r.width,y:Math.max(0,Math.min(480,(e.clientY-r.top)*480/r.height))}
+}
+canvas.onpointerdown=e=>{
+ if(!e.isPrimary)return
+ canvas.setPointerCapture(e.pointerId);start={...point(e),yaw}
+}
+canvas.onpointermove=e=>{
+ if(!e.isPrimary)return
+ const p=point(e)
+ if(!start){if(!gesture.g||gesture.g===4)gesture={g:4,...p};return}
+ const dx=p.x-start.x
+ if(start.drag||Math.abs(dx)>Math.max(9,Math.abs(p.y-start.y))){
+  start.drag=true;gesture={g:2,x:(start.yaw+dx*.86)%360}
+ }
+}
+canvas.onpointerup=e=>{
+ if(!start||!e.isPrimary)return
+ const p=point(e),dy=p.y-start.y
+ if(start.drag)gesture={g:3}
+ else if(Math.abs(dy)>45)cue=dy<0?4:8
+ else gesture={g:1,...p}
+ start=null
+ if(paused)toggle()
+}
+canvas.onpointercancel=()=>{start=null;gesture={g:3}}
+async function frame(){
+ if(!paused){
+  const q=new URLSearchParams({scene,mic,cue,...gesture})
+  mic=-1;cue=0;gesture={}
+  try{
+   const res=await fetch('/frame?'+q)
+   const [action,next,bits,angle,time]=res.headers.get('X-Stage').split(',')
+   yaw=+angle;t=+time
+   const bmp=await createImageBitmap(await res.blob())
+   ctx.drawImage(bmp,0,0);bmp.close()
+   mark('#mics',bits&255)
+   $('#now').textContent=label(action)
+   $('#queue').textContent=(bits>>8)!==(bits&255)?'待换 · '+mics[bits>>8]:next?'待演 · '+label(next):''
+   if(music&&audio.readyState>=3&&!audio.paused&&Math.abs(audio.currentTime-t%32)>.22)audio.currentTime=t%32
+  }catch{ $('#now').textContent='等待本机连接';await new Promise(r=>setTimeout(r,800)) }
+ }
+ requestAnimationFrame(frame)
+}
+frame()
+</script></html>

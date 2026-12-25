@@ -1,0 +1,30 @@
+# EMS1 和 RIG2 共用手型
+
+`hands.png` 是本地生成的透明图集，包含张手、半握、握拳、指向和 V 字。每个姿态的标注按裁切框、腕心、食指根、拇指根的顺序排列，单位为原始图集像素。以拇指在画面左侧、指尖向上为参考方向。出包工具把这五个姿态统一到张手高度 32 纹素的相同比例。
+
+## 本机对比
+
+从仓库根目录执行。依赖 NumPy、OpenCV 以及已构建的 `rig_dance`。
+
+```sh
+.venv-editor/bin/python tools/rig2/hand_atlas.py examples/rig2-hands/hand.json /tmp/hands.bin
+.venv-editor/bin/python tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json /tmp/role.rig2
+(cd projects/tianyi_vmd && RIG_HANDS=/tmp/hands.bin ../../build/rig-editor/rig_dance /tmp/luo.raw --bank 1)
+(cd projects/tianyi_vmd && RIG_HANDS=/tmp/hands.bin ../../build/rig-editor/rig_dance /tmp/ning.raw --bank 1 /tmp/role.rig2)
+ffplay -f rawvideo -pixel_format rgb565le -video_size 480x480 -framerate 30 /tmp/ning.raw
+```
+
+省略 `RIG_HANDS` 可恢复原有的手部渲染。静态手套、持物或者非人形角色不宜套用这组肤色和姿势。舞台资源构建时给 `projects/tianyi_stage/scripts/pack_assets.py` 增加 `--hand-atlas /tmp/hands.bin`，可与 `--role-rig` 一起使用。默认构建不带手型包。
+
+## 运行时注入
+
+应用在初始化后调用 `demo_hand_atlas` 并保证缓冲区对齐到 4 字节和长期有效。只在渲染线程的帧间修改手型。舞蹈输入依旧来自 `fingers.bin` 与动作过渡轨。调用后覆盖单只手，传空指针交还给动作轨。
+
+```c
+const float peace[5] = {1, 0, 0, 1, 1};
+demo_hand_input(0, peace);  // 右手；左手传 1
+// 绘制所需帧后恢复
+demo_hand_input(0, NULL);
+```
+
+每个值表示从拇指到小指的弯曲程度，0 为伸直，1 为完全弯曲。五个值共同选择手型，拇指与食指分别影响网格局部，其他三指分组变形，中指还用于区分指向和 V 字。没有逐指三节骨骼或掌背独立原画。

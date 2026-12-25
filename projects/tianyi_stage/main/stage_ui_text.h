@@ -1,0 +1,53 @@
+#ifndef TIANYI_STAGE_UI_TEXT_H
+#define TIANYI_STAGE_UI_TEXT_H
+
+/* UI strings for Tianyi Live Stage Bluetooth Speaker (full common CJK font bundled). */
+#define STAGE_UI_PANEL "切换角色 洛天依 柠小柚 舞台 自由舞蹈 蓝牙跟拍 桌面陪伴 星夜 霓虹 暖霞 灯光 切换服装 暂无其他服装 校时 时 分 完成"
+#define STAGE_UI_TITLE "星夜舞台"
+#define STAGE_UI_BT_WAIT "搜索蓝牙 Tianyi-Stage"
+#define STAGE_UI_BT_PILL_WAIT "蓝牙 · 待连接"
+#define STAGE_UI_BT_CONN "蓝牙 · 已连接"
+#define STAGE_UI_BT_PLAY "蓝牙 · 播放中"
+#define STAGE_UI_BT_PAUSE "蓝牙 · 已暂停"
+#define STAGE_UI_BT_TOGGLE "蓝牙播放 / 暂停"
+#define STAGE_UI_BT_NEXT "下一曲"
+#define STAGE_UI_BT_PREV "上一曲"
+#define STAGE_UI_BT_ERROR "蓝牙音频启动失败"
+#define STAGE_UI_PAT_REACT "嘿嘿，好痒呀！"
+#define STAGE_UI_STAGE_GLOW "星夜舞台特技！"
+
+#define STAGE_UI_DEVICE "设备设置"
+#define STAGE_UI_BACK "返回"
+#define STAGE_UI_VOLUME "音量"
+#define STAGE_UI_BRIGHTNESS "亮度"
+#define STAGE_UI_TIMEOUT "息屏"
+#define STAGE_UI_LANGUAGE "语言"
+#define STAGE_UI_FOLLOW_VIBE "跟随系统"
+#define STAGE_UI_NEVER "常亮"
+#define STAGE_UI_LANG_ZH "中文"
+#define STAGE_UI_LANG_EN "English"
+#define STAGE_UI_DIGITS "0123456789%s ·-—:!?，。！ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+#define STAGE_UI_TITLE_EN "Live Stage"
+#define STAGE_UI_BT_WAIT_EN "Pair BT: Tianyi-Stage"
+#define STAGE_UI_BT_PILL_WAIT_EN "BT · Waiting"
+#define STAGE_UI_BT_CONN_EN "BT · Connected"
+#define STAGE_UI_BT_PLAY_EN "BT · Playing"
+#define STAGE_UI_BT_PAUSE_EN "BT · Paused"
+#define STAGE_UI_BT_TOGGLE_EN "BT Play / Pause"
+#define STAGE_UI_BT_NEXT_EN "Next Track"
+#define STAGE_UI_BT_PREV_EN "Previous Track"
+#define STAGE_UI_BT_ERROR_EN "BT audio failed"
+#define STAGE_UI_PAT_REACT_EN "Hehe, tickles!"
+#define STAGE_UI_STAGE_GLOW_EN "Encore Showpiece!"
+
+#define STAGE_UI_DEVICE_EN "Device"
+#define STAGE_UI_BACK_EN "Back"
+#define STAGE_UI_VOLUME_EN "Volume"
+#define STAGE_UI_BRIGHTNESS_EN "Brightness"
+#define STAGE_UI_TIMEOUT_EN "Sleep"
+#define STAGE_UI_LANGUAGE_EN "Language"
+#define STAGE_UI_FOLLOW_VIBE_EN "Follow Vibe"
+#define STAGE_UI_NEVER_EN "Never"
+
+#endif /* TIANYI_STAGE_UI_TEXT_H */

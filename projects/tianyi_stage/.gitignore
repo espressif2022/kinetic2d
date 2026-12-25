@@ -1,0 +1,7 @@
+/build/
+/.gateway/
+/managed_components/
+/sdkconfig
+/sdkconfig.old
+__pycache__/
+*.pyc

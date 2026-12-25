@@ -1,0 +1,29 @@
+{
+  "schema": "mosaico-ideas/project-release/1",
+  "project": {
+    "title": "星夜舞台 · Live Stage",
+    "content_type": "software",
+    "category_id": 29,
+    "tags": ["蓝牙音箱", "桌面陪伴", "音乐互动", "Motion Rig"]
+  },
+  "firmware": "build/tianyi_stage-system-update.irisfw",
+  "website": {
+    "readme": "release/README.md",
+    "covers": ["release/01-cover.png", "release/02-sway.png", "release/03-neon.png", "release/04-walk.png", "release/05-sunset.png"]
+  },
+  "device": {
+    "default_locale": "zh-CN",
+    "presentations": {
+      "zh-CN": {
+        "name": "星夜舞台",
+        "description": "连接蓝牙，听你喜欢的歌，看天依跟着节奏巡台。也可以切换灯光，欣赏自由舞蹈，或打开桌面时钟。",
+        "font": "build/ideas-input/NotoSansSC-Medium.otf"
+      },
+      "en": {
+        "name": "Live Stage",
+        "description": "Connect a Bluetooth player and watch Tianyi dance. Choose a lighting palette, try free dance or set the desk clock.",
+        "font": "build/ideas-input/NotoSansSC-Medium.otf"
+      }
+    }
+  }
+}

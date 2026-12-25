@@ -1,0 +1,13 @@
+dependencies:
+  espressif/esp_tinyusb: "==2.4.0"
+  espressif/tinyusb: "==0.21.0~6"
+  espressif/esp_lcd_co5300: "==2.2.0"
+  espressif/esp_lcd_touch: "==1.2.1"
+  espressif/esp_lcd_touch_cst9220: "==0.1.2"
+  espressif/esp_mmap_assets: "==1.4.0"
+  espressif/cjson: "==1.7.19~2"
+  espressif/cmake_utilities: "==0.5.0"
+  espressif/usb: "==1.6.1"
+  espressif/mdns: "==1.12.0"
+  lvgl/lvgl: "==9.5.0"
+  78/xiaozhi-fonts: "==2.0.0"
