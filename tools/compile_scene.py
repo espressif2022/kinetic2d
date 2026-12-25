@@ -401,7 +401,11 @@ def _portrait_face(config, nodes, channels, inputs):
     blush_rx = number(config.get('blush_rx', max(4.0, width * 1.15))) if has_blush else 0
     blush_ry = number(config.get('blush_ry', max(2.5, width * 0.65))) if has_blush else 0
     eye_half_w = number(config.get('eye_half_w', max(4.0, width * 1.1))) if has_blush else 0
-    return dict(face, tapered_lids=config.get("tapered_lids", False), eyes=eyes, head_node_idx=nodes[config['head']], torso_node_idx=-1,
+    torso_name = config.get('torso')
+    if torso_name is not None:
+        require(torso_name in nodes, f'portrait_mouth torso references unknown node {torso_name!r}')
+    torso_idx = nodes[torso_name] if torso_name is not None else -1
+    return dict(face, tapered_lids=config.get("tapered_lids", False), eyes=eyes, head_node_idx=nodes[config['head']], torso_node_idx=torso_idx,
                 bangs_node_idx=-1, arm_l_node_idx=-1, arm_r_node_idx=-1,
                 mouth=vector(config['center']), cheeks=cheeks,
                 pointer_radius=number(config.get("pointer_radius", 1)), look_rate=10,

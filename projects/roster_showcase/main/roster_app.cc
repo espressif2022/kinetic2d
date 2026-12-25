@@ -953,6 +953,18 @@ float RosterApp::CurrentDefaultScale() const {
     return current_model_ < models_.size() ? models_[current_model_].default_scale : kDefaultScale;
 }
 
+bool RosterApp::CurrentFloorShadow() const {
+    return current_model_ < models_.size() ? models_[current_model_].floor_shadow : true;
+}
+
+float RosterApp::CurrentStageFloorY() const {
+    return CurrentFloorShadow() ? kFloorY : static_cast<float>(kHeight);
+}
+
+float RosterApp::CurrentNativeFloorY(float viewbox_h) const {
+    return CurrentFloorShadow() ? kNativeFloorY : viewbox_h;
+}
+
 void RosterApp::ApplyStageViewport() {
     ApplyNativeSceneView(loco_phase_ == LocoPhase::kIdle ? kCenterX : loco_cur_x_);
     const float s = CurrentDefaultScale();
@@ -966,9 +978,10 @@ void RosterApp::ApplyStageViewport() {
 void RosterApp::ApplyNativeSceneView(float cx) {
     if (!scene_player_ || !scene_player_->asset) return;
     const float s = CurrentDefaultScale();
-    const float floor_offset = (kNativeFloorY - scene_player_->asset->viewbox_h * 0.5f) * s;
+    const float native_floor = CurrentNativeFloorY(scene_player_->asset->viewbox_h);
+    const float floor_offset = (native_floor - scene_player_->asset->viewbox_h * 0.5f) * s;
     em_scene_player_set_view(scene_player_.get(), stage_viewport_.ScreenX(cx),
-                             stage_viewport_.ScreenY(kFloorY - floor_offset),
+                             stage_viewport_.ScreenY(CurrentStageFloorY() - floor_offset),
                              s * stage_viewport_.Zoom());
 }
 
@@ -1028,7 +1041,8 @@ void RosterApp::DrawParallax(float dt) {
         const float eye_x = (eyes[0].center.x + eyes[1].center.x) * 0.5f;
         const float eye_y = (eyes[0].center.y + eyes[1].center.y) * 0.5f;
         const float cx = stage_viewport_.ScreenX(kCenterX + (eye_x - asset->viewbox_w * 0.5f) * scale);
-        const float cy = stage_viewport_.ScreenY(kFloorY + (eye_y - kNativeFloorY) * scale);
+        const float cy = stage_viewport_.ScreenY(
+            CurrentStageFloorY() + (eye_y - CurrentNativeFloorY(asset->viewbox_h)) * scale);
         x = (stage_last_point_.x - cx) / (92.0f * stage_viewport_.Zoom());
         y = (stage_last_point_.y - cy) / (85.0f * stage_viewport_.Zoom());
     }
@@ -1053,8 +1067,10 @@ void RosterApp::DrawParallax(float dt) {
 
 void RosterApp::DrawNativePose(float cx, float yaw, const em_scene_pose_edit_t* edit) {
     if (em_scene_player_commit_pose(scene_player_.get(), edit, edit ? 1 : 0) != ESP_OK) return;
-    DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(cx),
-                    stage_viewport_.ScreenY(kFloorY), stage_viewport_.Zoom(), yaw, CurrentElevationPx());
+    if (CurrentFloorShadow()) {
+        DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(cx),
+                        stage_viewport_.ScreenY(kFloorY), stage_viewport_.Zoom(), yaw, CurrentElevationPx());
+    }
     if (em_canvas_begin_frame(scene_canvas_, render_fb_, kWidth) == ESP_OK) {
         (void)em_scene_player_draw(scene_player_.get(), scene_canvas_);
         em_canvas_end_frame(scene_canvas_);
@@ -1318,6 +1334,14 @@ bool RosterApp::BuildCatalog() {
                 return fallback;
             };
             const bool avatar_parallax = read_parallax(avatar, std::strcmp(role_id, "dafeiyu") == 0);
+            const auto read_floor_shadow = [](cJSON* obj, bool fallback) -> bool {
+                const cJSON* val = cJSON_GetObjectItem(obj, "floor_shadow");
+                if (cJSON_IsBool(val)) {
+                    return cJSON_IsTrue(val) != 0;
+                }
+                return fallback;
+            };
+            const bool avatar_floor_shadow = read_floor_shadow(avatar, true);
             std::vector<CarryLookSegment> avatar_carry_segments = read_carry_segments(avatar);
             if (avatar_carry_segments.empty()) avatar_carry_segments = default_carry_segments;
 
@@ -1342,6 +1366,7 @@ bool RosterApp::BuildCatalog() {
                 def.curated_front_actions = avatar_curated_front;
                 def.bilinear = avatar_bilinear;
                 def.parallax = avatar_parallax;
+                def.floor_shadow = avatar_floor_shadow;
                 def.default_scale = avatar_default_scale;
                 def.palette = base_pal;
                 models_.push_back(std::move(def));
@@ -1384,6 +1409,7 @@ bool RosterApp::BuildCatalog() {
                         cJSON_IsTrue(cJSON_GetObjectItem(item, "curated_front_actions"));
                     look.bilinear = read_bilinear(item, avatar_bilinear);
                     look.parallax = read_parallax(item, avatar_parallax);
+                    look.floor_shadow = read_floor_shadow(item, avatar_floor_shadow);
                     look.default_scale = read_default_scale(item, avatar_default_scale);
                     look.palette = base_pal;
                     if (cJSON* bg = cJSON_GetObjectItem(item, "background")) {
@@ -2136,8 +2162,10 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
         case ActionKind::kFront: {
             (void)em_scene_player_advance(scene_player_.get(), dt_s);
             (void)em_scene_player_commit(scene_player_.get());
-            DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(kCenterX), floor_y, zoom, 0.0f,
-                            CurrentElevationPx());
+            if (CurrentFloorShadow()) {
+                DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(kCenterX), floor_y, zoom, 0.0f,
+                                CurrentElevationPx());
+            }
             if (em_canvas_begin_frame(scene_canvas_, render_fb_, kWidth) == ESP_OK) {
                 (void)em_scene_player_draw(scene_player_.get(), scene_canvas_);
                 em_canvas_end_frame(scene_canvas_);
@@ -2209,8 +2237,10 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
                 action_done = true;
             }
             (void)em_scene_player_commit(scene_player_.get());
-            DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(loco_cur_x_), floor_y, zoom, loco_cur_yaw_,
-                            CurrentElevationPx());
+            if (CurrentFloorShadow()) {
+                DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(loco_cur_x_), floor_y, zoom, loco_cur_yaw_,
+                                CurrentElevationPx());
+            }
             if (em_canvas_begin_frame(scene_canvas_, render_fb_, kWidth) == ESP_OK) {
                 (void)em_scene_player_draw(scene_player_.get(), scene_canvas_);
                 em_canvas_end_frame(scene_canvas_);
@@ -2296,8 +2326,10 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
                 action_done = true;
             }
             (void)em_scene_player_commit(scene_player_.get());
-            DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(loco_cur_x_), floor_y, zoom, loco_cur_yaw_,
-                            CurrentElevationPx());
+            if (CurrentFloorShadow()) {
+                DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(loco_cur_x_), floor_y, zoom, loco_cur_yaw_,
+                                CurrentElevationPx());
+            }
             if (em_canvas_begin_frame(scene_canvas_, render_fb_, kWidth) == ESP_OK) {
                 (void)em_scene_player_draw(scene_player_.get(), scene_canvas_);
                 em_canvas_end_frame(scene_canvas_);

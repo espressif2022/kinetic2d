@@ -2074,6 +2074,49 @@ EmoteMotionDisplay::TouchZone EmoteMotionDisplay::ClassifyTouchZone(int16_t x, i
     const float s = std::max(0.40f, view_scale_);
     const float ux = (static_cast<float>(x) - view_cx_) / s;
     const float uy = (static_cast<float>(y) - view_cy_) / s;
+
+    // Derive head/face/torso zones from the active EMS1 face descriptor when available so
+    // both full-body avatars and cropped half-body bust portraits map touches accurately.
+    const em_scene_asset_t* asset = (ems1_avatar_ && ems1_avatar_->ready()) ? ems1_avatar_->asset() : nullptr;
+    if (asset != nullptr && asset->face != nullptr) {
+        const em_scene_face_t* fc = asset->face;
+        const float ex0 = fc->eyes[0].center.x;
+        const float ey0 = fc->eyes[0].center.y;
+        const float ex1 = fc->eyes[1].center.x;
+        const float ey1 = fc->eyes[1].center.y;
+        const float eye_span = std::hypot(ex1 - ex0, ey1 - ey0);
+        const float eye_cx = 0.5f * (ex0 + ex1);
+        const float eye_cy = 0.5f * (ey0 + ey1);
+        if (eye_span >= 12.0f && fc->mouth.y > eye_cy) {
+            const float sx = ux + asset->viewbox_w * 0.5f;
+            const float sy = uy + asset->viewbox_h * 0.5f;
+            const float dx = sx - eye_cx;
+            const float face_h = std::max(14.0f, fc->mouth.y - eye_cy);
+            const float head_half_w = std::clamp(eye_span * 1.45f, 64.0f, 150.0f);
+            const float cheek_dead = std::clamp(eye_span * 0.28f, 16.0f, 36.0f);
+            const float crown_y = eye_cy - std::max(eye_span * 1.25f, face_h * 2.1f);
+            const float brow_y = eye_cy - std::max(eye_span * 0.38f, face_h * 0.55f);
+            const float chin_y = fc->mouth.y + std::max(eye_span * 0.48f, face_h * 0.85f);
+            const float torso_bot_y = chin_y + std::max(eye_span * 1.8f, 104.0f);
+
+            if (sy >= crown_y && sy < brow_y && std::fabs(dx) <= head_half_w) {
+                return TouchZone::kHead;
+            }
+            if (sy >= brow_y && sy < chin_y && std::fabs(dx) <= head_half_w) {
+                if (dx < -cheek_dead) return TouchZone::kFaceLeft;
+                if (dx > cheek_dead) return TouchZone::kFaceRight;
+                return TouchZone::kFaceCenter;
+            }
+            if (sy >= chin_y && sy < torso_bot_y && std::fabs(dx) <= head_half_w * 1.25f) {
+                return TouchZone::kTorso;
+            }
+            if (sy >= torso_bot_y && sy < asset->viewbox_h + 20.0f && std::fabs(dx) <= head_half_w * 1.3f) {
+                return TouchZone::kLower;
+            }
+            return TouchZone::kOutside;
+        }
+    }
+
     if (uy >= -230.0f && uy < -120.0f && std::fabs(ux) <= 98.0f) {
         return TouchZone::kHead;
     }

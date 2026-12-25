@@ -46,7 +46,7 @@ for p in (str(HERE), str(TOOLS)):
 from compile_scene import compile_scene_ems1
 from portrait_art import add_drawables, limit_portrait_mouth, portrait_mouth_gain, skin_patch
 
-VERSION = 5
+VERSION = 6
 STAGE_SIZE = 480
 MAX_IMAGE_DIM = 4096
 MAX_IMAGE_PIXELS = 16_777_216
@@ -160,17 +160,39 @@ def demo_line_levels() -> list[float]:
 # Image preprocessing & pure-NumPy face/eye/mouth detection
 # ---------------------------------------------------------------------------
 
+def is_bust_portrait(image: Image.Image) -> bool:
+    """Return True when the portrait reaches the bottom edge like a cropped half-body bust."""
+    arr = np.asarray(image.convert('RGBA'))
+    h, w = arr.shape[:2]
+    if h < 4 or w < 4:
+        return False
+    fg = arr[:, :, 3] >= 128
+    xs = np.where(fg.any(axis=0))[0]
+    if xs.size == 0:
+        return False
+    fg_w = max(1, int(xs[-1] - xs[0] + 1))
+    bot_cols = int(fg[-2:, :].any(axis=0).sum())
+    return (bot_cols / fg_w) >= 0.25
+
+
 def fit_stage(image: Image.Image) -> Image.Image:
-    """Contain ``image`` into a 480x480 transparent RGBA stage without cropping."""
+    """Contain ``image`` into a 480x480 transparent RGBA stage without cropping.
+
+    Bottom-cropped half-body busts are anchored flush to the bottom edge so their
+    cut edge never floats mid-screen; full-body/floating sprites stay vertically centered.
+    """
     rgba = image.convert('RGBA')
     w, h = rgba.size
     if w == STAGE_SIZE and h == STAGE_SIZE:
         return rgba
+    bust = is_bust_portrait(rgba)
     scale = min(1.0, STAGE_SIZE / max(1, w), STAGE_SIZE / max(1, h))
     nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
     resized = rgba.resize((nw, nh), Image.Resampling.LANCZOS) if (nw, nh) != (w, h) else rgba
     canvas = Image.new('RGBA', (STAGE_SIZE, STAGE_SIZE), (0, 0, 0, 0))
-    canvas.paste(resized, ((STAGE_SIZE - nw) // 2, (STAGE_SIZE - nh) // 2))
+    paste_x = (STAGE_SIZE - nw) // 2
+    paste_y = (STAGE_SIZE - nh) if bust else (STAGE_SIZE - nh) // 2
+    canvas.paste(resized, (paste_x, paste_y))
     return canvas
 
 
@@ -443,7 +465,7 @@ def _validate_strokes(strokes: list | None) -> list[list[tuple[int, int]]]:
     return cleaned
 
 
-def patches(
+def _patches_per_eye(
     image: Image.Image,
     points: list[list[float]],
     *,
@@ -452,8 +474,12 @@ def patches(
     strokes: list | None = None,
     retouch: dict | None = None,
     smile: bool = False,
-) -> tuple[Image.Image, list[list[int]]]:
-    """Synthesize a 480x480 RGBA eye blink (or happy_blink) overlay + eye boxes."""
+) -> tuple[Image.Image, list[Image.Image], list[list[int]]]:
+    """Synthesize combined + per-eye 480x480 RGBA blink overlays and eye boxes.
+
+    Splitting left and right eyes into separate layers prevents EMS1 from packing
+    the wide transparent nose bridge between the two eyes into RGB565A8 RAM.
+    """
     eye_boxes = [list(map(int, b)) for b in (boxes or default_eye_boxes(points))]
     if len(eye_boxes) != 2:
         raise ValueError('boxes must have 2 entries')
@@ -480,6 +506,7 @@ def patches(
     prot_mask = np.asarray(prot_mask_img) > 0
 
     layer = Image.new('RGBA', (STAGE_SIZE, STAGE_SIZE), (0, 0, 0, 0))
+    per_eye: list[Image.Image] = []
     any_opaque = False
     for idx, box in enumerate(eye_boxes):
         x0, y0, x1, y1 = box
@@ -489,12 +516,34 @@ def patches(
         arr = np.asarray(patch).copy()
         local_prot = prot_mask[y0:y1 + 1, x0:x1 + 1]
         arr[local_prot, 3] = 0
+        arr[arr[:, :, 3] == 0, :3] = 0
         if int((arr[:, :, 3] > 0).sum()) > 0:
             any_opaque = True
-        layer.paste(Image.fromarray(arr, 'RGBA'), (x0, y0))
+        patch_img = Image.fromarray(arr, 'RGBA')
+        eye_canvas = Image.new('RGBA', (STAGE_SIZE, STAGE_SIZE), (0, 0, 0, 0))
+        eye_canvas.paste(patch_img, (x0, y0))
+        per_eye.append(eye_canvas)
+        layer.paste(patch_img, (x0, y0))
 
     if not any_opaque:
         raise ValueError('all eye blink pixels were masked out; leave at least one visible eye')
+    return layer, per_eye, eye_boxes
+
+
+def patches(
+    image: Image.Image,
+    points: list[list[float]],
+    *,
+    boxes: list[list[int]] | None = None,
+    protect: list[list[int] | None] | None = None,
+    strokes: list | None = None,
+    retouch: dict | None = None,
+    smile: bool = False,
+) -> tuple[Image.Image, list[list[int]]]:
+    """Synthesize a 480x480 RGBA eye blink (or happy_blink) overlay + eye boxes."""
+    layer, _, eye_boxes = _patches_per_eye(
+        image, points, boxes=boxes, protect=protect, strokes=strokes, retouch=retouch, smile=smile
+    )
     return layer, eye_boxes
 
 
@@ -538,19 +587,40 @@ def portrait_layers(
     mouth_box = [bx0, by0, bx1, by1]
 
     # Cut head vs body along a soft curved neck line below the chin.
-    # Retain a 16px upward interior backing on `body` (avoiding semi-transparent outer edges)
-    # and a 4px soft seam feather on `head` so upward head_y and roll never open neck/hair gaps.
+    # Extrude smooth neck/collar boundary pixels upward by 14px ONLY within the central
+    # neck band and interior opaque silhouette so upward head_y/roll never opens a neck gap
+    # AND never leaves a stationary double-chin or ghost side-hair copy behind the head.
     neck_y = min(STAGE_SIZE - 12, round(my + max(18.0, eye_span * 0.56)))
     yy, xx = np.mgrid[0:STAGE_SIZE, 0:STAGE_SIZE]
     dx = (xx.astype(np.float32) - mx) / max(36.0, eye_span * 1.45)
     seam_y = neck_y - 10.0 * np.clip(dx * dx, 0.0, 1.5)
 
-    opaque_interior = arr[:, :, 3] >= 245
-    body_backing = (yy >= (seam_y - 16.0)) & (yy < seam_y) & opaque_interior
-    body_mask = (yy >= seam_y) | body_backing
-
+    body_mask = yy >= seam_y
     body_arr = arr.copy()
-    body_arr[~body_mask, 3] = 0
+    body_arr[~body_mask] = 0
+
+    neck_half_w = max(18.0, eye_span * 0.85)
+    x_lo = max(0, int(math.floor(mx - neck_half_w)))
+    x_hi = min(STAGE_SIZE - 1, int(math.ceil(mx + neck_half_w)))
+    opaque_interior = arr[:, :, 3] >= 245
+    seam_row = np.rint(seam_y[0]).astype(np.int32)
+    for col in range(x_lo, x_hi + 1):
+        sy = int(seam_row[col])
+        if sy <= 0 or sy >= STAGE_SIZE:
+            continue
+        s_end = min(STAGE_SIZE, sy + 3)
+        band_a = arr[sy:s_end, col, 3]
+        valid = band_a >= 245
+        if not np.any(valid):
+            continue
+        neck_rgb = np.median(arr[sy:s_end, col, :3][valid], axis=0).astype(np.uint8)
+        y_top = max(0, sy - 14)
+        fill_mask = opaque_interior[y_top:sy, col]
+        if np.any(fill_mask):
+            ys_fill = np.flatnonzero(fill_mask) + y_top
+            body_arr[ys_fill, col, :3] = neck_rgb
+            body_arr[ys_fill, col, 3] = 255
+    body_arr[body_arr[:, :, 3] == 0, :3] = 0
 
     head_arr = arr.copy()
     seam_dist = yy.astype(np.float32) - seam_y
@@ -559,6 +629,7 @@ def portrait_layers(
     head_arr[:, :, 3] = np.clip(
         head_arr[:, :, 3].astype(np.float32) * head_alpha_scale, 0, 255
     ).astype(np.uint8)
+    head_arr[head_arr[:, :, 3] == 0, :3] = 0
 
     # Extract original mouth pixels into mouth_rest, and fill skin cavity on head.
     mouth_rest_arr = np.zeros_like(arr)
@@ -574,6 +645,7 @@ def portrait_layers(
     mouth_rest_arr[by0:by1 + 1, bx0:bx1 + 1, 3] = np.minimum(
         mouth_rest_arr[by0:by1 + 1, bx0:bx1 + 1, 3], cav_a
     )
+    mouth_rest_arr[mouth_rest_arr[:, :, 3] == 0, :3] = 0
 
     return (
         Image.fromarray(body_arr, 'RGBA'),
@@ -770,8 +842,8 @@ def _write_scene_bundle(
     body_img: Image.Image,
     head_img: Image.Image,
     mouth_rest_img: Image.Image,
-    blink_img: Image.Image,
-    happy_blink_img: Image.Image,
+    blink_eyes: list[Image.Image],
+    happy_blink_eyes: list[Image.Image],
 ) -> bytes:
     lx, ly = points[0]
     rx, ry = points[1]
@@ -795,26 +867,31 @@ def _write_scene_bundle(
     art = ET.Element('svg', xmlns='http://www.w3.org/2000/svg', viewBox=f'0 0 {STAGE_SIZE} {STAGE_SIZE}')
     nodes: list[dict] = [
         {'id': 'stage', 'pivot': [STAGE_SIZE // 2, bbox[3]]},
-        {'id': 'portrait_head', 'parent': 'stage', 'pivot': [round(mx), neck_y]},
+        {'id': 'portrait_torso', 'parent': 'stage', 'pivot': [round(mx), bbox[3]]},
+        {'id': 'portrait_head', 'parent': 'portrait_torso', 'pivot': [round(mx), neck_y]},
     ]
     groups: list[dict] = []
 
-    for label, frame, parent in (
-        ('body', body_img, 'stage'),
+    drawable_specs: list[tuple[str, Image.Image, str]] = [
+        ('body', body_img, 'portrait_torso'),
         ('head_paint', head_img, 'portrait_head'),
         ('mouth_rest', mouth_rest_img, 'portrait_head'),
-        ('blink', blink_img, 'portrait_head'),
-        ('happy_blink', happy_blink_img, 'portrait_head'),
-    ):
+        ('blink_l', blink_eyes[0], 'portrait_head'),
+        ('blink_r', blink_eyes[1], 'portrait_head'),
+        ('happy_blink_l', happy_blink_eyes[0], 'portrait_head'),
+        ('happy_blink_r', happy_blink_eyes[1], 'portrait_head'),
+    ]
+
+    for label, frame, parent in drawable_specs:
         if not frame.getbbox():
             continue
         nodes.append({'id': label, 'part': label, 'parent': parent})
         add_drawables(art, dest, nodes, label, frame)
-        if label == 'blink':
+        if label.startswith('blink_'):
             for n in nodes:
                 if n.get('part') == label or n.get('parent') == label:
                     groups.append({'channel': 'eye_open', 'threshold': 0.45, 'below': n['part'], 'at_or_above': None})
-        elif label == 'happy_blink':
+        elif label.startswith('happy_blink_'):
             for n in nodes:
                 if n.get('part') == label or n.get('parent') == label:
                     groups.append({'channel': 'eye_smile', 'threshold': 0.45, 'below': None, 'at_or_above': n['part']})
@@ -852,6 +929,7 @@ def _write_scene_bundle(
             {'node': 'stage', 'attr': 'sy', 'channel': 'breath', 'scale': 0.005, 'bias': 1.0},
         ],
         'portrait_mouth': {
+            'torso': 'portrait_torso',
             'head': 'portrait_head',
             'center': [round(mx, 2), round(my, 2)],
             'half_width': round(mouth_half_w, 2),
@@ -862,7 +940,7 @@ def _write_scene_bundle(
             'eye_half_w': eye_half_w,
             'pointer_radius': 180,
             'tilt_look_gain': 0.85,
-            'head_yaw_sx_loss': 0.055,
+            'head_yaw_sx_loss': 0.04,
             'eye_yaw_px': 4.5,
         },
         'inputs': [
@@ -1097,10 +1175,10 @@ def _write_project(
     clean_protect = _validate_protect(protect)
     eye_span = math.hypot(clean_anchors[1][0] - clean_anchors[0][0], clean_anchors[1][1] - clean_anchors[0][1])
 
-    blink_img, eye_boxes = patches(
+    blink_img, blink_eyes, eye_boxes = _patches_per_eye(
         stage_img, clean_anchors, boxes=boxes, protect=clean_protect, strokes=strokes, retouch=retouch, smile=False
     )
-    happy_blink_img, _ = patches(
+    _, happy_blink_eyes, _ = _patches_per_eye(
         stage_img, clean_anchors, boxes=eye_boxes, protect=clean_protect, strokes=strokes, retouch=None, smile=True
     )
     body_img, head_img, mouth_rest_img, mouth_box = portrait_layers(
@@ -1128,7 +1206,7 @@ def _write_project(
             (stage_dir / 'source.png').write_bytes(src_bytes)
             ems1_bytes = _write_scene_bundle(
                 stage_dir, stage_img, clean_anchors, name,
-                body_img, head_img, mouth_rest_img, blink_img, happy_blink_img,
+                body_img, head_img, mouth_rest_img, blink_eyes, happy_blink_eyes,
             )
             ems1_path = stage_dir / 'front.ems1'
             _render_inspection_frames(ems1_path, stage_dir, (stage_img, blink_img))
@@ -1138,6 +1216,7 @@ def _write_project(
                 'version': VERSION,
                 'name': (name or 'avatar').strip()[:48] or 'avatar',
                 'method': method,
+                'bust': is_bust_portrait(stage_img),
                 'saved': bool(saved),
                 'anchors': clean_anchors,
                 'boxes': eye_boxes,
@@ -1364,12 +1443,12 @@ def compile_portrait_cli(
 
     with tempfile.TemporaryDirectory(prefix='kinetic2d_qf_') as tmp:
         work = Path(tmp)
-        blink_img, eye_boxes = patches(stage, anchors, smile=False)
-        happy_blink_img, _ = patches(stage, anchors, boxes=eye_boxes, smile=True)
+        _, blink_eyes, eye_boxes = _patches_per_eye(stage, anchors, smile=False)
+        _, happy_blink_eyes, _ = _patches_per_eye(stage, anchors, boxes=eye_boxes, smile=True)
         body_img, head_img, mouth_rest_img, _ = portrait_layers(stage, anchors[2], eye_span)
         ems1_bytes = _write_scene_bundle(
             work, stage, anchors, name or image_path.stem,
-            body_img, head_img, mouth_rest_img, blink_img, happy_blink_img,
+            body_img, head_img, mouth_rest_img, blink_eyes, happy_blink_eyes,
         )
 
     out_ems1.parent.mkdir(parents=True, exist_ok=True)

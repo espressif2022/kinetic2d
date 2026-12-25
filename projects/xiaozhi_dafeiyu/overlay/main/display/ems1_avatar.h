@@ -19,6 +19,7 @@ struct Ems1Avatar {
     void Close();
 
     bool ready() const { return player_ != nullptr && player_->asset != nullptr; }
+    const em_scene_asset_t* asset() const { return player_ != nullptr ? player_->asset : nullptr; }
     bool has_turn() const { return has_turn_; }
     bool has_side_walk() const { return has_side_walk_; }
     bool has_speak() const { return has_speak_; }

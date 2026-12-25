@@ -83,6 +83,7 @@ private:
         bool curated_front_actions = false;
         bool bilinear = false;
         bool parallax = false;
+        bool floor_shadow = true;
         float default_scale = kDefaultScale;
         avatar_background::Palette palette{0xecf4ff, 0xaabfdf};
     };
@@ -117,6 +118,9 @@ private:
     float gravity_center_[3]{};
     ParallaxFollow follow_;
     float CurrentDefaultScale() const;
+    bool CurrentFloorShadow() const;
+    float CurrentStageFloorY() const;
+    float CurrentNativeFloorY(float viewbox_h) const;
     bool AnyModalOpen() const { return roster_picker_.IsOpen() || action_drawer_.IsOpen(); }
     void SetPureMode(bool enabled);
     void UpdateLockVisual(bool locked);

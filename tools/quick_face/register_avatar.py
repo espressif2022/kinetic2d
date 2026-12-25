@@ -58,7 +58,8 @@ def register_roster_showcase(
     display_name: str,
     *,
     project_root: Path = ROOT / 'projects/roster_showcase',
-    scale: float = 0.88,
+    scale: float = 1.0,
+    floor_shadow: bool = False,
     force: bool = False,
 ) -> Path:
     if not VALID_ID.fullmatch(avatar_id):
@@ -93,6 +94,7 @@ def register_roster_showcase(
         'default_name': display_name,
         'scene_file': scene_filename,
         'default_scale': round(scale, 3),
+        'floor_shadow': bool(floor_shadow),
         'parallax': True,
         'curated_front_actions': True,
         'opening_actions': DEFAULT_PORTRAIT_ACTIONS,
@@ -185,12 +187,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--name', required=True, help='Display name shown on device')
     parser.add_argument('--parent-role', default='dafeiyu',
                         help='Parent role for xiaozhi_dafeiyu outfit target (default: dafeiyu)')
-    parser.add_argument('--scale', type=float, default=0.88, help='Default scale for roster_showcase')
+    parser.add_argument('--scale', type=float, default=1.0, help='Default scale for roster_showcase (default: 1.0)')
+    parser.add_argument('--floor-shadow', action='store_true',
+                        help='Draw full-body floor shadow in roster_showcase (default: disabled for bust portraits)')
     parser.add_argument('--force', action='store_true', help='Overwrite existing file/entry')
     args = parser.parse_args(argv)
 
     if args.target == 'roster_showcase':
-        out = register_roster_showcase(args.ems1, args.id, args.name, scale=args.scale, force=args.force)
+        out = register_roster_showcase(
+            args.ems1, args.id, args.name,
+            scale=args.scale, floor_shadow=args.floor_shadow, force=args.force,
+        )
     else:
         out = register_xiaozhi_outfit(
             args.ems1, args.id, args.name, parent_role=args.parent_role, force=args.force

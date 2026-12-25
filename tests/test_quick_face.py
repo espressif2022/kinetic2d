@@ -131,14 +131,27 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
                     self.assertIn(req_ch, ch_by_id)
                 self.assertEqual(scene['portrait_mouth']['pointer_radius'], 180)
                 self.assertEqual(scene['portrait_mouth']['tilt_look_gain'], 0.85)
+                self.assertEqual(scene['portrait_mouth']['torso'], 'portrait_torso')
                 self.assertIn('cheeks', scene['portrait_mouth'])
-                self.assertEqual(len(scene['exclusive_groups']), 2)
+                # Separate left/right eye blink + happy_blink drawables (no nose-bridge waste).
+                self.assertEqual(len(scene['exclusive_groups']), 4)
+                node_ids = {n['id'] for n in scene['nodes']}
+                for nid in ('portrait_torso', 'portrait_head', 'blink_l', 'blink_r', 'happy_blink_l', 'happy_blink_r'):
+                    self.assertIn(nid, node_ids)
+                with Image.open(d / 'blink_l.png') as im:
+                    blink_l_w = im.size[0]
+                with Image.open(d / 'blink_r.png') as im:
+                    blink_r_w = im.size[0]
+                # Combined nose-bridge width would exceed eye_span (~76px); split eye patches stay compact.
+                self.assertLess(blink_l_w, 60)
+                self.assertLess(blink_r_w, 60)
 
                 # 3. Full ASan/UBSan C runtime portrait gate passes.
                 ems1 = d / 'front.ems1'
                 gate = avatar_ems1_gate.run_ems1_gate(ems1, mode='portrait')
                 self.assertTrue(gate['ok'], f'portrait gate failed: {gate}')
                 self.assertGreater(gate['skins'][0]['pointer_diff_px'], 0)
+                self.assertEqual(gate['dirty_alpha0_textures'], 0)
 
                 # 4. Negative check: removing exclusive_groups breaks portrait gate.
                 bad_scene = dict(scene, exclusive_groups=[])
@@ -196,6 +209,41 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
         r, g, b, _ = opened.getpixel((60, 10))
         self.assertGreater(r, 200)
         self.assertLess(g, 50)
+
+    def test_bust_bottom_alignment_and_neck_smear_no_ghost_chin(self):
+        # 1. Bottom-cropped half-body bust (480x360) must bottom-align to y=479, not float.
+        bust = Image.new('RGBA', (480, 360), (0, 0, 0, 0))
+        bd = ImageDraw.Draw(bust)
+        bd.rectangle((110, 140, 370, 359), fill=(90, 120, 175, 255))
+        bd.ellipse((165, 20, 315, 165), fill=(250, 222, 202, 255))
+        self.assertTrue(quick_face.is_bust_portrait(bust))
+        staged_bust = quick_face.fit_stage(bust)
+        self.assertEqual(staged_bust.getbbox()[3], 480)
+
+        # Full-body floating sprite (transparent bottom margin) stays vertically centered.
+        floating = Image.new('RGBA', (300, 360), (0, 0, 0, 0))
+        ImageDraw.Draw(floating).ellipse((60, 40, 240, 300), fill=(120, 180, 140, 255))
+        self.assertFalse(quick_face.is_bust_portrait(floating))
+        staged_float = quick_face.fit_stage(floating)
+        self.assertLess(staged_float.getbbox()[3], 440)
+
+        # 2. Neck row-smear must extrude neck color upward WITHOUT copying a dark chin/hair line.
+        portrait = Image.new('RGBA', (480, 480), (0, 0, 0, 0))
+        pd = ImageDraw.Draw(portrait)
+        # Shoulders/body + solid warm neck at seam_y (~283 for mouth y=240, eye_span=76)
+        pd.rectangle((120, 275, 360, 479), fill=(240, 210, 185, 255))
+        # Dark chin/jaw outline just above seam_y (y=273..279) + dark side hair at x=140
+        pd.rectangle((130, 120, 350, 279), fill=(240, 210, 185, 255))
+        pd.rectangle((210, 273, 270, 279), fill=(15, 15, 15, 255))   # dark chin band above seam
+        pd.rectangle((130, 250, 165, 282), fill=(20, 20, 40, 255))   # dark side hair outside neck band
+
+        body_img, _, _, _ = quick_face.portrait_layers(portrait, [240.0, 240.0], 76.0)
+        # Inside central neck band just above seam (x=240, y=276): should be extruded skin, NOT dark chin!
+        r, g, b, a = body_img.getpixel((240, 276))
+        self.assertEqual(a, 255)
+        self.assertGreater(r, 200)
+        # Outside neck band above seam (side hair x=145, y=268): must NOT have ghost hair backing!
+        self.assertEqual(body_img.getpixel((145, 268))[3], 0)
 
     def test_cli_compile_and_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -260,6 +308,8 @@ class RegisterAvatarTest(unittest.TestCase):
             doc = json.loads(cat.read_text(encoding='utf-8'))
             entry = next(a for a in doc['avatars'] if a['avatar_id'] == 'test_hero')
             self.assertEqual(entry['scene_file'], 'test_hero_portrait.ems1')
+            self.assertEqual(entry['default_scale'], 1.0)
+            self.assertFalse(entry['floor_shadow'])
             self.assertTrue(entry['parallax'])
             self.assertNotIn('scene_skin', entry)
             self.assertTrue((roster_root / 'assets/test_hero_portrait.ems1').is_file())
