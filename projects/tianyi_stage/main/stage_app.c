@@ -438,7 +438,7 @@ static void switch_role(stage_app_t *self) {
     self->alternate_role = !self->alternate_role;
     self->pat_active = self->pat_trigger = false;
     show_hud_toast(self, self->alternate_role ? device_text(self, "柠小柚", "Ningxiaoyou")
-                                              : device_text(self, "洛天依", "Luo Tianyi"), 1400);
+                                              : device_text(self, "星歌", "Xingge"), 1400);
     ESP_LOGI(kTag, "Active role: %s", self->alternate_role ? "RIG2" : "EMS1");
 }
 
@@ -761,7 +761,7 @@ static void refresh_stage_menu(stage_app_t *self) {
     lv_label_set_text_fmt(self->stage_labels[4], "%02d  +%s", mins % 60, device_text(self, "分", "m"));
     if (self->dual_role) {
         lv_label_set_text(self->stage_labels[6], self->alternate_role ?
-            device_text(self, "切换  洛天依", "Switch to Luo Tianyi") :
+            device_text(self, "切换  星歌", "Switch to Xingge") :
             device_text(self, "切换  柠小柚", "Switch to Ningxiaoyou"));
     }
     lv_label_set_text(self->stage_labels[5], device_text(self, "完成", "Done"));

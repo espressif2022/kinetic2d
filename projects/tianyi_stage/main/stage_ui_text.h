@@ -2,7 +2,7 @@
 #define TIANYI_STAGE_UI_TEXT_H
 
 /* UI strings for Tianyi Live Stage Bluetooth Speaker (full common CJK font bundled). */
-#define STAGE_UI_PANEL "切换角色 洛天依 柠小柚 舞台 自由舞蹈 蓝牙跟拍 桌面陪伴 星夜 霓虹 暖霞 灯光 切换服装 暂无其他服装 校时 时 分 完成"
+#define STAGE_UI_PANEL "切换角色 星歌 柠小柚 舞台 自由舞蹈 蓝牙跟拍 桌面陪伴 星夜 霓虹 暖霞 灯光 切换服装 暂无其他服装 校时 时 分 完成"
 #define STAGE_UI_TITLE "星夜舞台"
 #define STAGE_UI_BT_WAIT "搜索蓝牙 Tianyi-Stage"
 #define STAGE_UI_BT_PILL_WAIT "蓝牙 · 待连接"
