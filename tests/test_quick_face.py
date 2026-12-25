@@ -130,6 +130,7 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
                                'mouth_round', 'blush', 'head_y', 'roll', 'yaw', 'squash'):
                     self.assertIn(req_ch, ch_by_id)
                 self.assertEqual(scene['portrait_mouth']['pointer_radius'], 180)
+                self.assertEqual(scene['portrait_mouth']['tilt_look_gain'], 0.85)
                 self.assertIn('cheeks', scene['portrait_mouth'])
                 self.assertEqual(len(scene['exclusive_groups']), 2)
 
@@ -170,6 +171,31 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
                 expected = max(0.32, eye_span / 30.0)
                 self.assertAlmostEqual(mouth['range'][1], expected, places=4)
                 self.assertAlmostEqual(talk['scale'], expected, places=4)
+
+    def test_manual_three_click_preserves_mouth_anchor_and_exif_transpose(self):
+        # 1. Manual 3-point clicks must not be shifted by refine_lip()
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(quick_face, 'PROJECTS', Path(tmp) / 'projects'):
+                explicit = [[202.0, 188.0], [278.0, 188.0], [240.0, 224.0]]
+                proj = quick_face.build_face(
+                    self.image, {'anchors': explicit, 'method': '手动三点定位'}
+                )
+                self.assertEqual(proj['anchors'][2], [240.0, 224.0])
+
+        # 2. EXIF Orientation=6 (90 deg CW needed) JPEG must transpose upright
+        upright = Image.new('RGB', (120, 200), (20, 40, 60))
+        ImageDraw.Draw(upright).rectangle((0, 0, 119, 30), fill=(250, 10, 10))  # red top bar
+        raw_rotated = upright.rotate(90, expand=True)  # stored 200x120 with red on left
+        exif = raw_rotated.getexif()
+        exif[0x0112] = 6  # Orientation: Rotate 90 CW
+        buf = io.BytesIO()
+        raw_rotated.save(buf, format='JPEG', exif=exif.tobytes())
+        buf.seek(0)
+        opened = quick_face.open_rgba_image(buf)
+        self.assertEqual(opened.size, (120, 200))
+        r, g, b, _ = opened.getpixel((60, 10))
+        self.assertGreater(r, 200)
+        self.assertLess(g, 50)
 
     def test_cli_compile_and_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -234,8 +260,15 @@ class RegisterAvatarTest(unittest.TestCase):
             doc = json.loads(cat.read_text(encoding='utf-8'))
             entry = next(a for a in doc['avatars'] if a['avatar_id'] == 'test_hero')
             self.assertEqual(entry['scene_file'], 'test_hero_portrait.ems1')
+            self.assertTrue(entry['parallax'])
             self.assertNotIn('scene_skin', entry)
             self.assertTrue((roster_root / 'assets/test_hero_portrait.ems1').is_file())
+
+            # 32-byte asset_name limit: 19-char ID + "_portrait.ems1" (14B) = 33B -> MUST reject
+            with self.assertRaises(ValueError):
+                register_avatar.register_roster_showcase(
+                    dummy_ems1, 'a' * 19, '超长名称', project_root=roster_root
+                )
 
             # XiaoZhi outfit target
             xz_root = tmp_dir / 'xiaozhi_dafeiyu'
@@ -323,19 +356,75 @@ class QuickFaceServerSecurityTest(unittest.TestCase):
                     self.assertTrue(ems1_bytes.startswith(b'EMS1'))
 
                     if quick_face.FRAME_BIN.is_file():
-                        pose_req = json.dumps({'id': proj['id'], 'clip': 'happy', 'ms': 400, 'talk': 0.5}).encode()
-                        conn.request('POST', '/quick/pose', body=pose_req, headers={'Content-Type': 'application/json'})
+                        # Test persistent live worker path (`dt` set) + single-frame path
+                        for body_obj in (
+                            {'id': proj['id'], 'clip': 'happy', 'dt': 40, 'talk': 0.5},
+                            {'id': proj['id'], 'clip': 'speak', 'dt': 40, 'talk': 0.8, 'pointer': [360, 240, True]},
+                            {'id': proj['id'], 'clip': 'idle', 'ms': 0, 'talk': 0.0},
+                        ):
+                            conn.request(
+                                'POST', '/quick/pose',
+                                body=json.dumps(body_obj).encode(),
+                                headers={'Content-Type': 'application/json'},
+                            )
+                            r = conn.getresponse()
+                            self.assertEqual(r.status, 200)
+                            self.assertTrue(r.read().startswith(b'\x89PNG'))
+
+                    # 6. Malformed anchors / protect MUST return 400 (not 500)
+                    for bad_req in (
+                        {'image': b64_img, 'anchors': [[1, 2]]},
+                        {'image': b64_img, 'anchors': anchors, 'protect': [None]},
+                    ):
+                        conn.request(
+                            'POST', '/quick/import',
+                            body=json.dumps(bad_req).encode(),
+                            headers={'Content-Type': 'application/json'},
+                        )
                         r = conn.getresponse()
-                        self.assertEqual(r.status, 200)
-                        self.assertTrue(r.read().startswith(b'\x89PNG'))
+                        self.assertEqual(r.status, 400)
+                        r.read()
+                        conn.close()
+                        conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
                     conn.close()
                 finally:
+                    quick_face._LIVE_POOL.close_all()
                     httpd.shutdown()
                     httpd.server_close()
 
-    def test_fetch_mediapipe_manifest(self):
+        # 7. Wildcard bind (0.0.0.0) MUST still reject cross-origin Origin != Host with 403
+        httpd_wild = serve.create_server('0.0.0.0', 0)
+        wild_port = httpd_wild.server_address[1]
+        tw = threading.Thread(target=httpd_wild.serve_forever, daemon=True)
+        tw.start()
+        try:
+            c2 = http.client.HTTPConnection('127.0.0.1', wild_port, timeout=10)
+            c2.request(
+                'POST', '/quick/list', body=b'{}',
+                headers={
+                    'Host': f'127.0.0.1:{wild_port}',
+                    'Origin': 'https://evil.example',
+                    'Content-Type': 'application/json',
+                },
+            )
+            r = c2.getresponse()
+            self.assertEqual(r.status, 403)
+            r.read()
+            c2.close()
+        finally:
+            httpd_wild.shutdown()
+            httpd_wild.server_close()
+
+    def test_fetch_mediapipe_manifest_and_corrupt_rejection(self):
         self.assertEqual(len(fetch_mediapipe.ALL_EXPECTED), 6)
         self.assertEqual(fetch_mediapipe.PKG_VERSION, '0.10.21')
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            self.assertFalse(fetch_mediapipe.is_mediapipe_ready(d))
+            self.assertEqual(len(fetch_mediapipe.verify_all(d)), 6)
+            (d / 'face_landmarker.task').write_bytes(b'corrupted-payload')
+            problems = fetch_mediapipe.verify_all(d)
+            self.assertTrue(any('sha256 mismatch' in p for p in problems))
 
 
 if __name__ == '__main__':

@@ -96,14 +96,20 @@ def make_handler(bind_host: str):
             )
 
         def _check_origin_and_host(self) -> bool:
-            if wildcard_bind:
-                return True
             host_hdr = self.headers.get('Host', '')
-            if host_hdr and _hostname_from_header(host_hdr) not in allowed_hosts:
+            host_name = _hostname_from_header(host_hdr) if host_hdr else ''
+            origin = self.headers.get('Origin')
+            origin_host = _hostname_from_header(origin) if origin else ''
+            if wildcard_bind:
+                # Even on 0.0.0.0 / ::, block cross-origin CSRF when Origin != Host.
+                if origin and host_name and origin_host != host_name:
+                    self._send_error_text(HTTPStatus.FORBIDDEN, 'Forbidden cross-origin request')
+                    return False
+                return True
+            if host_hdr and host_name not in allowed_hosts:
                 self._send_error_text(HTTPStatus.FORBIDDEN, 'Forbidden Host header')
                 return False
-            origin = self.headers.get('Origin')
-            if origin and _hostname_from_header(origin) not in allowed_hosts:
+            if origin and origin_host not in allowed_hosts:
                 self._send_error_text(HTTPStatus.FORBIDDEN, 'Forbidden Origin header')
                 return False
             return True
@@ -217,9 +223,11 @@ def make_handler(bind_host: str):
                     raw_b64 = req.get('image')
                     if not isinstance(raw_b64, str) or not raw_b64:
                         raise ValueError('missing base64 image field')
-                    img_bytes = base64.b64decode(raw_b64)
-                    with Image.open(io.BytesIO(img_bytes)) as loaded:
-                        img = loaded.convert('RGBA')
+                    try:
+                        img_bytes = base64.b64decode(raw_b64, validate=True)
+                    except Exception as exc:
+                        raise ValueError('invalid base64 image payload') from exc
+                    img = quick_face.open_rgba_image(io.BytesIO(img_bytes))
                     result = quick_face.build_face(img, req)
                     self._send_json(HTTPStatus.OK, result)
                     return

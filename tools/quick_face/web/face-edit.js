@@ -144,7 +144,7 @@ async function reviseFace(change) {
   try {
     const p = await post('eye', change);
     if (token === epoch) {
-      addProject(p);
+      addProject(p, change.id);
       await selectProject(p, token);
     }
   } catch (err) {

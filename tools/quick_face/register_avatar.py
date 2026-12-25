@@ -20,11 +20,15 @@ import shutil
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-VALID_ID = re.compile(r'^[a-z][a-z0-9_]{1,23}$')
+# Firmware mmap index table has fixed `char asset_name[32]`; `<id>_portrait.ems1` adds 14 bytes,
+# so avatar/outfit IDs are strictly capped at 18 bytes (`[a-z][a-z0-9_]{1,17}`).
+MAX_ASSET_NAME_BYTES = 32
+VALID_ID = re.compile(r'^[a-z][a-z0-9_]{1,17}$')
 
-# Flash asset partition ceilings (bytes) matching partitions.csv in each project.
-ROSTER_ASSET_BUDGET = 0xAF0000      # ~10.94 MiB
-XIAOZHI_ASSET_BUDGET = 0x970000     # ~9.44 MiB
+# Flash asset partition ceilings (bytes) matching partitions.csv minus non-catalog fixed assets
+# (roster_showcase font ~0.84 MiB + mmap table; xiaozhi srmodels.bin + paged font ~1.14 MiB).
+ROSTER_ASSET_BUDGET = 0xAF0000 - (960 * 1024)       # ~10.00 MiB usable for assets/
+XIAOZHI_ASSET_BUDGET = 0x970000 - (1310 * 1024)     # ~8.16 MiB usable for assets/wardrobe/
 
 DEFAULT_PORTRAIT_ACTIONS = [
     {'id': 'speak', 'label': '说话讲解'},
@@ -67,6 +71,8 @@ def register_roster_showcase(
     catalog = json.loads(catalog_path.read_text(encoding='utf-8'))
 
     scene_filename = f'{avatar_id}_portrait.ems1'
+    if len(scene_filename.encode('utf-8')) > MAX_ASSET_NAME_BYTES:
+        raise ValueError(f'Asset filename {scene_filename!r} exceeds {MAX_ASSET_NAME_BYTES}-byte mmap limit')
     dest = assets_dir / scene_filename
     if dest.exists() and not force:
         raise FileExistsError(f'{dest} already exists (pass --force to overwrite)')
@@ -76,7 +82,7 @@ def register_roster_showcase(
     if projected > ROSTER_ASSET_BUDGET:
         raise RuntimeError(
             f'roster_showcase assets would reach {projected / (1024 * 1024):.2f} MiB '
-            f'(partition budget {ROSTER_ASSET_BUDGET / (1024 * 1024):.2f} MiB)'
+            f'(usable budget {ROSTER_ASSET_BUDGET / (1024 * 1024):.2f} MiB after font/index overhead)'
         )
 
     shutil.copy2(ems1_path, dest)
@@ -87,6 +93,7 @@ def register_roster_showcase(
         'default_name': display_name,
         'scene_file': scene_filename,
         'default_scale': round(scale, 3),
+        'parallax': True,
         'curated_front_actions': True,
         'opening_actions': DEFAULT_PORTRAIT_ACTIONS,
         'outfits': [],
@@ -133,6 +140,8 @@ def register_xiaozhi_outfit(
         raise ValueError(f'Unknown parent_role {parent_role!r} in {catalog_path}')
 
     scene_filename = f'{outfit_id}_portrait.ems1'
+    if len(scene_filename.encode('utf-8')) > MAX_ASSET_NAME_BYTES:
+        raise ValueError(f'Asset filename {scene_filename!r} exceeds {MAX_ASSET_NAME_BYTES}-byte mmap limit')
     dest = wardrobe_dir / scene_filename
     if dest.exists() and not force:
         raise FileExistsError(f'{dest} already exists (pass --force to overwrite)')
@@ -142,7 +151,7 @@ def register_xiaozhi_outfit(
     if projected > XIAOZHI_ASSET_BUDGET:
         raise RuntimeError(
             f'xiaozhi_dafeiyu wardrobe would reach {projected / (1024 * 1024):.2f} MiB '
-            f'(partition budget {XIAOZHI_ASSET_BUDGET / (1024 * 1024):.2f} MiB)'
+            f'(usable budget {XIAOZHI_ASSET_BUDGET / (1024 * 1024):.2f} MiB after srmodels/font overhead)'
         )
 
     shutil.copy2(ems1_path, dest)

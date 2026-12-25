@@ -14,6 +14,7 @@ EMS1 bundles compatible with both ``projects/roster_showcase`` and
 from __future__ import annotations
 
 import argparse
+import atexit
 import base64
 import functools
 import hashlib
@@ -33,7 +34,7 @@ import wave
 from xml.etree import ElementTree as ET
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -45,8 +46,10 @@ for p in (str(HERE), str(TOOLS)):
 from compile_scene import compile_scene_ems1
 from portrait_art import add_drawables, limit_portrait_mouth, portrait_mouth_gain, skin_patch
 
-VERSION = 4
+VERSION = 5
 STAGE_SIZE = 480
+MAX_IMAGE_DIM = 4096
+MAX_IMAGE_PIXELS = 16_777_216
 PROJECTS = HERE / 'workspace' / 'projects'
 FRAME_BIN = Path(os.environ.get('QUICK_FACE_FRAME_BIN', str(HERE / 'build' / 'rig_frame')))
 VALID_ID = re.compile(r'^[0-9a-f]{12}$')
@@ -57,6 +60,35 @@ PUBLIC_CLIPS = (
 )
 
 _WRITE_LOCK = threading.Lock()
+
+
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    tmp = path.with_name(f'.{path.name}.tmp.{os.getpid()}.{threading.get_ident()}')
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(path)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def open_rgba_image(source) -> Image.Image:
+    """Open an image file/stream with EXIF orientation normalization and pixel-count guard."""
+    prev_max = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+    try:
+        with Image.open(source) as loaded:
+            w, h = loaded.size
+            if w <= 0 or h <= 0 or w > MAX_IMAGE_DIM or h > MAX_IMAGE_DIM or w * h > MAX_IMAGE_PIXELS:
+                raise ValueError(
+                    f'image dimensions {w}x{h} exceed limit ({MAX_IMAGE_DIM}px / {MAX_IMAGE_PIXELS:,} px)'
+                )
+            transposed = ImageOps.exif_transpose(loaded)
+            return transposed.convert('RGBA')
+    except Image.DecompressionBombError as exc:
+        raise ValueError('image exceeds maximum pixel count') from exc
+    finally:
+        Image.MAX_IMAGE_PIXELS = prev_max
 
 
 # ---------------------------------------------------------------------------
@@ -260,9 +292,9 @@ def large_eye_pair(image: Image.Image) -> list[list[float]] | None:
     return refine_lip(image, [[round(lx, 1), round(ly, 1)], [round(rx, 1), round(ry, 1)], [round(mx, 1), round(my, 1)]])
 
 
-def refine_lip(image: Image.Image, anchors: list[list[float]]) -> list[list[float]]:
+def refine_lip(image: Image.Image, anchors: list[list[float]], *, tight: bool = False) -> list[list[float]]:
     """Snap the mouth Y coordinate onto the strongest horizontal lip line near ``anchors[2]``."""
-    pts = [[float(p[0]), float(p[1])] for p in anchors]
+    pts = validate_anchors(anchors)
     lx, ly = pts[0]
     rx, ry = pts[1]
     mx, my = pts[2]
@@ -272,8 +304,14 @@ def refine_lip(image: Image.Image, anchors: list[list[float]]) -> list[list[floa
     half_w = max(5, min(28, round(span * 0.20)))
     x0 = max(0, round(mx) - half_w)
     x1 = min(STAGE_SIZE - 1, round(mx) + half_w)
-    y0 = max(round(max(ly, ry)) + max(4, round(span * 0.22)), round(my - span * 0.20))
-    y1 = min(STAGE_SIZE - 4, round(my + span * 0.20))
+    if tight:
+        # Tight window for MediaPipe landmarks so chibi / stylized faces are never pushed to chin.
+        dy = max(4, round(span * 0.10))
+        y0 = max(round(max(ly, ry)) + 2, round(my - dy))
+        y1 = min(STAGE_SIZE - 4, round(my + dy))
+    else:
+        y0 = max(round(max(ly, ry)) + max(4, round(span * 0.14)), round(my - span * 0.20))
+        y1 = min(STAGE_SIZE - 4, round(my + span * 0.20))
     if x1 <= x0 + 2 or y1 <= y0 + 2:
         return pts
 
@@ -297,6 +335,28 @@ def refine_lip(image: Image.Image, anchors: list[list[float]]) -> list[list[floa
     return pts
 
 
+def _validate_protect(protect) -> list[list[int] | None]:
+    if protect is None:
+        return [None, None]
+    if not isinstance(protect, (list, tuple)) or len(protect) != 2:
+        raise ValueError('protect must be a 2-element list of [x0, y0, x1, y1] or null')
+    out: list[list[int] | None] = []
+    for item in protect:
+        if item is None:
+            out.append(None)
+            continue
+        if not isinstance(item, (list, tuple)) or len(item) != 4:
+            raise ValueError(f'invalid protect rectangle: {item!r}')
+        try:
+            x0, y0, x1, y1 = [int(round(float(v))) for v in item]
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f'invalid protect coordinates: {item!r}') from exc
+        if not (0 <= x0 <= x1 < STAGE_SIZE and 0 <= y0 <= y1 < STAGE_SIZE):
+            raise ValueError(f'protect rectangle out of bounds: {item!r}')
+        out.append([x0, y0, x1, y1])
+    return out
+
+
 def validate_anchors(anchors: list[list[float]]) -> list[list[float]]:
     if not isinstance(anchors, (list, tuple)) or len(anchors) != 3:
         raise ValueError('anchors must contain 3 [x, y] points: left_eye, right_eye, mouth')
@@ -304,7 +364,10 @@ def validate_anchors(anchors: list[list[float]]) -> list[list[float]]:
     for p in anchors:
         if not isinstance(p, (list, tuple)) or len(p) != 2:
             raise ValueError('each anchor must be [x, y]')
-        x, y = float(p[0]), float(p[1])
+        try:
+            x, y = float(p[0]), float(p[1])
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f'non-numeric anchor: {p!r}') from exc
         if not (math.isfinite(x) and math.isfinite(y) and 0 <= x < STAGE_SIZE and 0 <= y < STAGE_SIZE):
             raise ValueError(f'anchor out of bounds: {[x, y]}')
         pts.append([round(x, 2), round(y, 2)])
@@ -475,19 +538,27 @@ def portrait_layers(
     mouth_box = [bx0, by0, bx1, by1]
 
     # Cut head vs body along a soft curved neck line below the chin.
+    # Retain a 16px upward interior backing on `body` (avoiding semi-transparent outer edges)
+    # and a 4px soft seam feather on `head` so upward head_y and roll never open neck/hair gaps.
     neck_y = min(STAGE_SIZE - 12, round(my + max(18.0, eye_span * 0.56)))
     yy, xx = np.mgrid[0:STAGE_SIZE, 0:STAGE_SIZE]
     dx = (xx.astype(np.float32) - mx) / max(36.0, eye_span * 1.45)
     seam_y = neck_y - 10.0 * np.clip(dx * dx, 0.0, 1.5)
 
-    head_mask = yy <= seam_y
-    body_mask = yy >= (seam_y - 3.0)  # 3px overlap prevents sub-pixel gap during head roll
+    opaque_interior = arr[:, :, 3] >= 245
+    body_backing = (yy >= (seam_y - 16.0)) & (yy < seam_y) & opaque_interior
+    body_mask = (yy >= seam_y) | body_backing
 
     body_arr = arr.copy()
     body_arr[~body_mask, 3] = 0
 
     head_arr = arr.copy()
-    head_arr[~_dilate3x3(head_mask, iterations=1), 3] = 0
+    seam_dist = yy.astype(np.float32) - seam_y
+    # Full alpha above seam_y, smooth 4px linear feather below seam_y so head overlaps cleanly.
+    head_alpha_scale = np.clip((4.0 - seam_dist) / 4.0, 0.0, 1.0)
+    head_arr[:, :, 3] = np.clip(
+        head_arr[:, :, 3].astype(np.float32) * head_alpha_scale, 0, 255
+    ).astype(np.uint8)
 
     # Extract original mouth pixels into mouth_rest, and fill skin cavity on head.
     mouth_rest_arr = np.zeros_like(arr)
@@ -569,10 +640,12 @@ def _standard_actions() -> list[dict]:
             'duration_ms': 1600,
             'loop': False,
             'tracks': [
-                _tr('roll', [[0, 0.0], [300, -0.09], [700, 0.08], [1100, -0.06], [1600, 0.0]], 'smooth'),
-                _tr('head_y', [[0, 0.0], [350, -5.0], [800, -1.5], [1200, -4.0], [1600, 0.0]], 'smooth'),
+                _tr('eye_open', [[0, 1.0], [1600, 1.0]], 'hold'),
+                _tr('roll', [[0, 0.0], [300, -0.075], [700, 0.068], [1100, -0.05], [1600, 0.0]], 'smooth'),
+                _tr('head_y', [[0, 0.0], [350, -4.0], [800, -1.0], [1200, -3.2], [1600, 0.0]], 'smooth'),
                 _tr('eye_smile', [[0, 0.0], [200, 0.9], [1200, 0.9], [1600, 0.0]], 'linear'),
                 _tr('mouth_smile', [[0, 0.0], [250, 0.75], [1300, 0.75], [1600, 0.0]], 'linear'),
+                _tr('mouth_open', [[0, 0.0], [250, 0.12], [1300, 0.10], [1600, 0.0]], 'linear'),
                 _tr('blush', [[0, 0.0], [300, 0.55], [1200, 0.55], [1600, 0.0]], 'linear'),
             ],
         },
@@ -582,12 +655,13 @@ def _standard_actions() -> list[dict]:
             'duration_ms': 1800,
             'loop': False,
             'tracks': [
+                _tr('eye_open', [[0, 1.0], [1800, 1.0]], 'hold'),
                 _tr('eye_smile', [[0, 0.0], [180, 1.0], [1450, 1.0], [1800, 0.0]], 'linear'),
                 _tr('mouth_smile', [[0, 0.0], [200, 0.85], [1450, 0.85], [1800, 0.0]], 'linear'),
                 _tr('mouth_open', [[0, 0.0], [250, 0.35], [900, 0.42], [1400, 0.25], [1800, 0.0]], 'linear'),
                 _tr('blush', [[0, 0.0], [250, 0.78], [1450, 0.78], [1800, 0.0]], 'linear'),
-                _tr('head_y', [[0, 0.0], [300, -6.5], [650, -1.0], [1000, -5.5], [1400, -1.0], [1800, 0.0]], 'smooth'),
-                _tr('roll', [[0, 0.0], [450, 0.07], [1100, -0.07], [1800, 0.0]], 'smooth'),
+                _tr('head_y', [[0, 0.0], [300, -4.5], [650, -0.8], [1000, -4.0], [1400, -0.8], [1800, 0.0]], 'smooth'),
+                _tr('roll', [[0, 0.0], [450, 0.06], [1100, -0.06], [1800, 0.0]], 'smooth'),
             ],
         },
         # 5: shy — bashful blush & head tilt
@@ -596,10 +670,12 @@ def _standard_actions() -> list[dict]:
             'duration_ms': 2200,
             'loop': False,
             'tracks': [
+                _tr('eye_open', [[0, 1.0], [2200, 1.0]], 'hold'),
                 _tr('blush', [[0, 0.0], [300, 1.0], [1800, 1.0], [2200, 0.0]], 'linear'),
                 _tr('eye_smile', [[0, 0.0], [350, 0.85], [1700, 0.85], [2200, 0.0]], 'linear'),
-                _tr('mouth_smile', [[0, 0.0], [350, 0.38], [1800, 0.38], [2200, 0.0]], 'linear'),
-                _tr('roll', [[0, 0.0], [450, -0.10], [1600, -0.08], [2200, 0.0]], 'smooth'),
+                _tr('mouth_smile', [[0, 0.0], [350, 0.48], [1800, 0.48], [2200, 0.0]], 'linear'),
+                _tr('mouth_open', [[0, 0.0], [350, 0.08], [1800, 0.08], [2200, 0.0]], 'linear'),
+                _tr('roll', [[0, 0.0], [450, -0.08], [1600, -0.065], [2200, 0.0]], 'smooth'),
                 _tr('head_y', [[0, 0.0], [500, 4.5], [1600, 4.0], [2200, 0.0]], 'smooth'),
             ],
         },
@@ -609,9 +685,9 @@ def _standard_actions() -> list[dict]:
             'duration_ms': 2400,
             'loop': False,
             'tracks': [
-                _tr('roll', [[0, 0.0], [400, 0.12], [1800, 0.11], [2400, 0.0]], 'smooth'),
-                _tr('yaw', [[0, 0.0], [450, 0.32], [1800, 0.28], [2400, 0.0]], 'smooth'),
-                _tr('head_y', [[0, 0.0], [450, -3.0], [1800, -2.5], [2400, 0.0]], 'smooth'),
+                _tr('roll', [[0, 0.0], [400, 0.085], [1800, 0.08], [2400, 0.0]], 'smooth'),
+                _tr('yaw', [[0, 0.0], [450, 0.30], [1800, 0.26], [2400, 0.0]], 'smooth'),
+                _tr('head_y', [[0, 0.0], [450, -2.5], [1800, -2.0], [2400, 0.0]], 'smooth'),
                 _tr('mouth_round', [[0, 0.0], [400, 0.35], [1800, 0.30], [2400, 0.0]], 'linear'),
             ],
         },
@@ -621,8 +697,8 @@ def _standard_actions() -> list[dict]:
             'duration_ms': 1400,
             'loop': False,
             'tracks': [
-                _tr('head_y', [[0, 0.0], [160, -8.5], [500, -5.0], [1400, 0.0]], 'smooth'),
-                _tr('squash', [[0, 0.0], [160, -0.55], [550, 0.18], [1400, 0.0]], 'smooth'),
+                _tr('head_y', [[0, 0.0], [160, -5.5], [500, -3.5], [1400, 0.0]], 'smooth'),
+                _tr('squash', [[0, 0.0], [160, -0.50], [550, 0.16], [1400, 0.0]], 'smooth'),
                 _tr('mouth_round', [[0, 0.0], [140, 0.92], [1000, 0.78], [1400, 0.0]], 'linear'),
             ],
         },
@@ -632,8 +708,8 @@ def _standard_actions() -> list[dict]:
             'duration_ms': 2400,
             'loop': False,
             'tracks': [
-                _tr('head_y', [[0, 0.0], [500, 6.5], [1800, 6.0], [2400, 0.0]], 'smooth'),
-                _tr('roll', [[0, 0.0], [600, -0.075], [1800, -0.06], [2400, 0.0]], 'smooth'),
+                _tr('head_y', [[0, 0.0], [500, 6.0], [1800, 5.5], [2400, 0.0]], 'smooth'),
+                _tr('roll', [[0, 0.0], [600, -0.07], [1800, -0.055], [2400, 0.0]], 'smooth'),
                 _tr('mouth_smile', [[0, 0.0], [350, -0.68], [1850, -0.62], [2400, 0.0]], 'linear'),
                 _tr('eye_open', [[0, 1.0], [850, 0.0], [1250, 0.0], [1500, 1.0], [2400, 1.0]], 'hold'),
             ],
@@ -644,8 +720,9 @@ def _standard_actions() -> list[dict]:
             'duration_ms': 1200,
             'loop': False,
             'tracks': [
-                _tr('head_y', [[0, 0.0], [240, 7.5], [500, -1.5], [760, 6.5], [1200, 0.0]], 'smooth'),
-                _tr('mouth_smile', [[0, 0.0], [250, 0.35], [900, 0.35], [1200, 0.0]], 'linear'),
+                _tr('head_y', [[0, 0.0], [240, 7.0], [500, -1.2], [760, 6.0], [1200, 0.0]], 'smooth'),
+                _tr('mouth_smile', [[0, 0.0], [250, 0.45], [900, 0.45], [1200, 0.0]], 'linear'),
+                _tr('mouth_open', [[0, 0.0], [250, 0.08], [900, 0.08], [1200, 0.0]], 'linear'),
             ],
         },
         # 10: shake — left-right head shake
@@ -784,6 +861,7 @@ def _write_scene_bundle(
             'blush_ry': blush_ry,
             'eye_half_w': eye_half_w,
             'pointer_radius': 180,
+            'tilt_look_gain': 0.85,
             'head_yaw_sx_loss': 0.055,
             'eye_yaw_px': 4.5,
         },
@@ -829,6 +907,104 @@ def _clip_index(clip_name: str | int) -> int:
         if c['id'] == clip_name:
             return idx
     return 0
+
+
+class _LiveFramePool:
+    """Thread-safe persistent ``rig_frame ... live`` session pool for smooth Web preview."""
+
+    def __init__(self, max_workers: int = 2):
+        self._lock = threading.Lock()
+        self._max = max_workers
+        self._workers: dict[str, dict] = {}
+        atexit.register(self.close_all)
+
+    def _stop_entry(self, entry: dict | None) -> None:
+        if not entry:
+            return
+        proc = entry.get('proc')
+        if proc is None:
+            return
+        try:
+            if proc.stdin and not proc.stdin.closed:
+                proc.stdin.close()
+        except Exception:
+            pass
+        try:
+            proc.wait(timeout=1.5)
+        except Exception:
+            proc.kill()
+            proc.wait(timeout=1.5)
+        for stream in (proc.stdout, proc.stderr):
+            try:
+                if stream and not stream.closed:
+                    stream.close()
+            except Exception:
+                pass
+
+    def close_all(self) -> None:
+        with self._lock:
+            for entry in self._workers.values():
+                self._stop_entry(entry)
+            self._workers.clear()
+
+    def invalidate(self, ems1_path: Path) -> None:
+        key = str(ems1_path.resolve())
+        with self._lock:
+            entry = self._workers.pop(key, None)
+            self._stop_entry(entry)
+
+    def render(
+        self,
+        ems1_path: Path,
+        *,
+        clip: str | int = 'idle',
+        dt_ms: int = 40,
+        talk: float = 0.0,
+        pointer: tuple[float, float, bool] | None = None,
+    ) -> bytes:
+        if not FRAME_BIN.is_file():
+            raise RuntimeError(f'Native frame renderer not found at {FRAME_BIN}')
+        key = str(ems1_path.resolve())
+        mtime_ns = ems1_path.stat().st_mtime_ns
+        c_idx = _clip_index(clip)
+        px, py, pressed = pointer if pointer is not None else (240.0, 240.0, False)
+        step = max(1, min(500, int(dt_ms)))
+        t_val = max(0.0, min(1.0, float(talk)))
+        line = f'{px:.1f} {py:.1f} {1 if pressed else 0} {t_val:.4f} {step} {c_idx}\n'.encode('ascii')
+        expected = STAGE_SIZE * STAGE_SIZE * 2
+
+        with self._lock:
+            entry = self._workers.get(key)
+            if entry is not None and (entry['mtime_ns'] != mtime_ns or entry['proc'].poll() is not None):
+                self._stop_entry(self._workers.pop(key, None))
+                entry = None
+            if entry is None:
+                while len(self._workers) >= self._max:
+                    oldest_key = next(iter(self._workers))
+                    self._stop_entry(self._workers.pop(oldest_key))
+                proc = subprocess.Popen(
+                    [str(FRAME_BIN), str(ems1_path), str(c_idx), '0', '0', 'live'],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                )
+                entry = {'proc': proc, 'mtime_ns': mtime_ns}
+                self._workers[key] = entry
+            proc = entry['proc']
+            try:
+                assert proc.stdin and proc.stdout
+                proc.stdin.write(line)
+                proc.stdin.flush()
+                raw = proc.stdout.read(expected)
+                if len(raw) != expected:
+                    raise RuntimeError('rig_frame live EOF')
+                return _rgb565_to_png(raw)
+            except Exception:
+                self._stop_entry(self._workers.pop(key, None))
+                return render_ems1_frame(ems1_path, clip=clip, ms=step, talk=t_val, pointer=pointer)
+
+
+_LIVE_POOL = _LiveFramePool()
 
 
 def render_ems1_frame(
@@ -918,22 +1094,18 @@ def _write_project(
     saved: bool = False,
 ) -> dict:
     clean_anchors = validate_anchors(anchors)
+    clean_protect = _validate_protect(protect)
     eye_span = math.hypot(clean_anchors[1][0] - clean_anchors[0][0], clean_anchors[1][1] - clean_anchors[0][1])
 
     blink_img, eye_boxes = patches(
-        stage_img, clean_anchors, boxes=boxes, protect=protect, strokes=strokes, retouch=retouch, smile=False
+        stage_img, clean_anchors, boxes=boxes, protect=clean_protect, strokes=strokes, retouch=retouch, smile=False
     )
     happy_blink_img, _ = patches(
-        stage_img, clean_anchors, boxes=eye_boxes, protect=protect, strokes=strokes, retouch=None, smile=True
+        stage_img, clean_anchors, boxes=eye_boxes, protect=clean_protect, strokes=strokes, retouch=None, smile=True
     )
     body_img, head_img, mouth_rest_img, mouth_box = portrait_layers(
         stage_img, clean_anchors[2], eye_span, retouch=retouch
     )
-
-    neck_pivot = [
-        round(clean_anchors[2][0], 1),
-        round(min(STAGE_SIZE - 12.0, clean_anchors[2][1] + max(18.0, eye_span * 0.56)), 1),
-    ]
 
     png_buf = io.BytesIO()
     stage_img.save(png_buf, format='PNG')
@@ -942,7 +1114,7 @@ def _write_project(
     spec = {
         'anchors': clean_anchors,
         'boxes': eye_boxes,
-        'protect': protect or [None, None],
+        'protect': clean_protect,
         'strokes': strokes or [],
         'retouch': retouch or {},
     }
@@ -1004,10 +1176,13 @@ def build_face(image: Image.Image, req: dict) -> dict:
     """Import an RGBA/RGB portrait image into a compiled EMS1 project."""
     stage = fit_stage(image)
     anchors = req.get('anchors')
-    method = req.get('method') or '自动眼嘴定位'
+    method = str(req.get('method') or '自动眼嘴定位')
+    protect = _validate_protect(req.get('protect'))
+    auto_detected = False
     if anchors is None:
         anchors = large_eye_pair(stage)
         method = '后端自动双眼定位'
+        auto_detected = True
     if anchors is None:
         buf = io.BytesIO()
         stage.save(buf, format='PNG')
@@ -1015,14 +1190,19 @@ def build_face(image: Image.Image, req: dict) -> dict:
             'needsAnchors': True,
             'image': 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode('ascii'),
         }
-    anchors = refine_lip(stage, anchors)
+    anchors = validate_anchors(anchors)
+    # Respect explicit user 3-point clicks without shifting mouth; only refine automatic detections.
+    if auto_detected:
+        anchors = refine_lip(stage, anchors, tight=False)
+    elif '手动' not in method and '三点' not in method:
+        anchors = refine_lip(stage, anchors, tight=True)
     return _write_project(
         stage,
         anchors,
         name=req.get('name') or 'avatar',
         method=method,
         boxes=req.get('boxes'),
-        protect=req.get('protect'),
+        protect=protect,
         strokes=req.get('strokes'),
         retouch=req.get('retouch'),
     )
@@ -1114,31 +1294,34 @@ def revise_eye(req: dict) -> dict:
 
 
 def publish(project_id: str) -> dict:
-    """Recompile from source scene JSON, verify EMS1 integrity, and mark saved."""
+    """Recompile from source scene JSON, verify EMS1 integrity, and mark saved atomically."""
     d = path_for(project_id)
     meta = load_meta(project_id)
     scene_path = d / 'avatar.scene.json'
     ems1_bytes, _ = compile_scene_ems1(scene_path, all_views=True)
     ems1_path = d / 'front.ems1'
-    ems1_path.write_bytes(ems1_bytes)
-    if FRAME_BIN.is_file():
-        # Smoke-render idle + talking frame from the newly compiled bundle.
-        render_ems1_frame(ems1_path, clip='idle', ms=0, talk=0.0)
-        render_ems1_frame(ems1_path, clip='speak', ms=120, talk=0.8)
-    meta['saved'] = True
-    meta['ems1Bytes'] = len(ems1_bytes)
     with _WRITE_LOCK:
-        (d / 'meta.json').write_text(json.dumps(meta, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        _atomic_write_bytes(ems1_path, ems1_bytes)
+        _LIVE_POOL.invalidate(ems1_path)
+        if FRAME_BIN.is_file():
+            # Smoke-render idle + talking frame from the newly compiled bundle.
+            render_ems1_frame(ems1_path, clip='idle', ms=0, talk=0.0)
+            render_ems1_frame(ems1_path, clip='speak', ms=120, talk=0.8)
+        meta['saved'] = True
+        meta['ems1Bytes'] = len(ems1_bytes)
+        _atomic_write_bytes(
+            d / 'meta.json',
+            (json.dumps(meta, ensure_ascii=False, indent=2) + '\n').encode('utf-8'),
+        )
     return meta
 
 
 def render_pose(req: dict) -> bytes:
-    """Render an on-demand PNG frame for Web UI preview (lock-free read)."""
+    """Render a PNG frame for Web UI preview (reuses persistent live worker when ``dt`` is set)."""
     pid = req.get('id', '')
     ems1_path = path_for(pid) / 'front.ems1'
     if not ems1_path.is_file():
         raise FileNotFoundError(f'EMS1 not found for project {pid}')
-    ms = int(req.get('ms', 0))
     talk = req.get('talk')
     talk_val = 0.0 if talk is None else float(talk)
     clip = str(req.get('clip') or 'idle')
@@ -1146,6 +1329,9 @@ def render_pose(req: dict) -> bytes:
     pointer = None
     if isinstance(ptr, (list, tuple)) and len(ptr) == 3:
         pointer = (float(ptr[0]), float(ptr[1]), bool(ptr[2]))
+    if 'dt' in req and req['dt'] is not None:
+        return _LIVE_POOL.render(ems1_path, clip=clip, dt_ms=int(req['dt']), talk=talk_val, pointer=pointer)
+    ms = int(req.get('ms', 0))
     return render_ems1_frame(ems1_path, clip=clip, ms=ms, talk=talk_val, pointer=pointer)
 
 
@@ -1161,9 +1347,9 @@ def compile_portrait_cli(
     name: str | None = None,
     run_gate: bool = False,
 ) -> dict:
-    with Image.open(image_path) as loaded:
-        stage = fit_stage(loaded)
-    if anchors is None:
+    stage = fit_stage(open_rgba_image(image_path))
+    auto_detected = anchors is None
+    if auto_detected:
         anchors = large_eye_pair(stage)
         if anchors is None:
             raise RuntimeError(
@@ -1171,7 +1357,9 @@ def compile_portrait_cli(
                 'Pass --anchors lx,ly,rx,ry,mx,my (in 480x480 stage coordinates) '
                 'or use the Web UI (python3 tools/quick_face/serve.py).'
             )
-    anchors = refine_lip(stage, validate_anchors(anchors))
+    anchors = validate_anchors(anchors)
+    if auto_detected:
+        anchors = refine_lip(stage, anchors, tight=False)
     eye_span = math.hypot(anchors[1][0] - anchors[0][0], anchors[1][1] - anchors[0][1])
 
     with tempfile.TemporaryDirectory(prefix='kinetic2d_qf_') as tmp:

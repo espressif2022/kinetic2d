@@ -5281,26 +5281,21 @@ void EmoteMotionDisplay::LoadWardrobeThumbnails() {
     if (!role || wardrobe.outfits.empty()) {
         return;
     }
-    const std::string& scene_file = !wardrobe.outfits[0].scene_file.empty()
-                                        ? wardrobe.outfits[0].scene_file
-                                        : std::string(role->scene_file);
-    void* raw = nullptr;
-    size_t raw_size = 0;
-    if (!Assets::GetInstance().GetAssetData(scene_file, raw, raw_size) || !raw || raw_size < 16) {
-        ESP_LOGW(TAG, "Wardrobe EMS1 missing: %s", scene_file.c_str());
-        return;
-    }
+    const std::string default_scene_file = !wardrobe.outfits[0].scene_file.empty()
+                                               ? wardrobe.outfits[0].scene_file
+                                               : std::string(role->scene_file);
 
     const size_t thumb_count = wardrobe.outfits.size();
-    wardrobe_thumbs_.reserve(thumb_count);
-    std::vector<Ems1Avatar::ThumbnailSpec> specs;
-    specs.reserve(thumb_count);
+    wardrobe_thumbs_.resize(thumb_count);
+
+    // Group outfit indices by their resolved EMS1 scene_file so custom portraits
+    // registered with their own .ems1 render their own thumbnail instead of outfits[0].
+    std::vector<std::string> group_files;
+    std::vector<std::vector<Ems1Avatar::ThumbnailSpec>> group_specs;
+
     for (size_t i = 0; i < thumb_count; ++i) {
-        wardrobe_thumbs_.emplace_back();
         auto* pixels = heap_caps_malloc(kWardrobeThumbBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (!pixels) {
-            specs.push_back({wardrobe.outfits[i].scene_skin.c_str(), wardrobe.outfits[i].gradient,
-                             nullptr});
             continue;
         }
         AssetCopy thumb_buf{pixels, &std::free};
@@ -5313,15 +5308,41 @@ void EmoteMotionDisplay::LoadWardrobeThumbnails() {
         thumb.image.data_size = kWardrobeThumbBytes;
         thumb.image.data = static_cast<const uint8_t*>(thumb_buf.get());
         thumb.pixels = std::move(thumb_buf);
+
+        const std::string& sf = !wardrobe.outfits[i].scene_file.empty()
+                                    ? wardrobe.outfits[i].scene_file
+                                    : default_scene_file;
         const char* skin = !wardrobe.outfits[i].scene_skin.empty()
                                ? wardrobe.outfits[i].scene_skin.c_str()
                                : wardrobe.outfits[i].id.c_str();
-        specs.push_back({skin, wardrobe.outfits[i].gradient, static_cast<uint16_t*>(pixels)});
+        size_t grp = 0;
+        for (; grp < group_files.size(); ++grp) {
+            if (group_files[grp] == sf) break;
+        }
+        if (grp == group_files.size()) {
+            group_files.push_back(sf);
+            group_specs.emplace_back();
+        }
+        group_specs[grp].push_back(
+            {skin, wardrobe.outfits[i].gradient, static_cast<uint16_t*>(pixels)});
     }
-    const size_t rendered = Ems1Avatar::RenderThumbnails(
-        raw, raw_size, specs.data(), specs.size(), kWardrobeThumbWidth, kWardrobeThumbHeight);
-    ESP_LOGI(TAG, "Rendered %u/%u wardrobe thumbnails from %s", static_cast<unsigned>(rendered),
-             static_cast<unsigned>(thumb_count), scene_file.c_str());
+
+    size_t total_rendered = 0;
+    for (size_t g = 0; g < group_files.size(); ++g) {
+        void* raw = nullptr;
+        size_t raw_size = 0;
+        if (!Assets::GetInstance().GetAssetData(group_files[g], raw, raw_size) || !raw ||
+            raw_size < 16) {
+            ESP_LOGW(TAG, "Wardrobe EMS1 missing: %s", group_files[g].c_str());
+            continue;
+        }
+        total_rendered += Ems1Avatar::RenderThumbnails(
+            raw, raw_size, group_specs[g].data(), group_specs[g].size(),
+            kWardrobeThumbWidth, kWardrobeThumbHeight);
+    }
+    ESP_LOGI(TAG, "Rendered %u/%u wardrobe thumbnails across %u EMS1 file(s)",
+             static_cast<unsigned>(total_rendered), static_cast<unsigned>(thumb_count),
+             static_cast<unsigned>(group_files.size()));
 }
 
 void EmoteMotionDisplay::DrawSettingsWardrobe(const lv_font_t* font) {

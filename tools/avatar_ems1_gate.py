@@ -14,6 +14,7 @@ against `components/emote_motion` to verify:
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -567,44 +568,52 @@ int main(int argc, char **argv) {
 
 def _ensure_gate_binary() -> Path:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    cmake_dir = CACHE_DIR / 'cmake_host'
-    lib_a = cmake_dir / 'libemote_motion.a'
-    if not lib_a.is_file():
+    lock_path = CACHE_DIR / '.build.lock'
+    with lock_path.open('a+b') as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        cmake_dir = CACHE_DIR / 'cmake_host'
+        lib_a = cmake_dir / 'libemote_motion.a'
+        if not lib_a.is_file():
+            subprocess.run(
+                [
+                    'cmake',
+                    '-S', str(ROOT / 'components/emote_motion'),
+                    '-B', str(cmake_dir),
+                    '-DEMOTE_MOTION_SANITIZE=ON',
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
         subprocess.run(
-            [
-                'cmake',
-                '-S', str(ROOT / 'components/emote_motion'),
-                '-B', str(cmake_dir),
-                '-DEMOTE_MOTION_SANITIZE=ON',
-            ],
+            ['cmake', '--build', str(cmake_dir), '--target', 'emote_motion', '-j'],
             check=True,
             stdout=subprocess.DEVNULL,
         )
-    subprocess.run(
-        ['cmake', '--build', str(cmake_dir), '--target', 'emote_motion', '-j'],
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
 
-    h = hashlib.sha256(GATE_C_SOURCE.encode('utf-8'))
-    h.update(str(lib_a.stat().st_mtime_ns).encode('ascii'))
-    digest = h.hexdigest()[:12]
-    gate_bin = CACHE_DIR / f'ems1_gate_{digest}'
-    if not gate_bin.is_file():
-        src_c = CACHE_DIR / f'ems1_gate_{digest}.c'
-        src_c.write_text(GATE_C_SOURCE, encoding='utf-8')
-        subprocess.run(
-            [
-                'cc', '-std=c11', '-O2', '-fsanitize=address,undefined', '-g',
-                str(src_c),
-                '-I', str(ROOT / 'components/emote_motion/include'),
-                '-I', str(ROOT / 'components/emote_motion/port/host/include'),
-                str(lib_a),
-                '-lm', '-o', str(gate_bin),
-            ],
-            check=True,
-        )
-    return gate_bin
+        h = hashlib.sha256(GATE_C_SOURCE.encode('utf-8'))
+        h.update(str(lib_a.stat().st_mtime_ns).encode('ascii'))
+        for hdr in sorted((ROOT / 'components/emote_motion/include').rglob('*.h')):
+            h.update(str(hdr.stat().st_mtime_ns).encode('ascii'))
+        digest = h.hexdigest()[:12]
+        gate_bin = CACHE_DIR / f'ems1_gate_{digest}'
+        if not gate_bin.is_file():
+            src_c = CACHE_DIR / f'ems1_gate_{digest}.c'
+            src_c.write_text(GATE_C_SOURCE, encoding='utf-8')
+            tmp_bin = CACHE_DIR / f'ems1_gate_{digest}.tmp.{os.getpid()}'
+            subprocess.run(
+                [
+                    'cc', '-std=c11', '-O2', '-fsanitize=address,undefined',
+                    '-fno-sanitize-recover=all', '-g',
+                    str(src_c),
+                    '-I', str(ROOT / 'components/emote_motion/include'),
+                    '-I', str(ROOT / 'components/emote_motion/port/host/include'),
+                    str(lib_a),
+                    '-lm', '-o', str(tmp_bin),
+                ],
+                check=True,
+            )
+            tmp_bin.replace(gate_bin)
+        return gate_bin
 
 
 def _audit_binary_container(ems1_path: Path) -> tuple[dict, list[str]]:
@@ -696,7 +705,10 @@ def run_ems1_gate(
         cmd = [str(gate_bin), str(json_tmp), mode, str(ems1_path)]
         if prop_path is not None:
             cmd.append(str(prop_path))
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        env = os.environ.copy()
+        env.setdefault('ASAN_OPTIONS', 'detect_leaks=1')
+        env.setdefault('UBSAN_OPTIONS', 'halt_on_error=1:print_stacktrace=1')
+        proc = subprocess.run(cmd, capture_output=True, text=True, env=env)
         if proc.returncode not in (0, 1) or not json_tmp.is_file() or json_tmp.stat().st_size == 0:
             return {
                 'schema': 'motion.ems1-gate/1',

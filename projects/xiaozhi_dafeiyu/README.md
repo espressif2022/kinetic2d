@@ -60,7 +60,7 @@
 
 `assets/wardrobe/` 下的所有非隐藏文件都会在构建时自动打入 `generated_assets.bin`，请勿在其中存放未启用的实验文件。旧布局设备首次升级时须一起更新分区表、应用和资源镜像，写入地址以本次构建的 `flash_args` 为准。
 
-> 本独立仓库提供可直接构建的 EMS1 资产、渲染与交互源码。通用的角色自动导入与重新打包工具仍在整理中；如需从 SVG 自制新场景并编译为 `.ems1`，请参考根目录 `examples/host-avatar-scene/` 与 `tools/compile_scene.py`。
+> 如需将自定义单张正面立绘快速制作并接入小智衣柜，请使用根目录 [`tools/quick_face/`](../../tools/quick_face/README.md) 与 `tools/quick_face/register_avatar.py --target xiaozhi_dafeiyu`；如需从矢量 SVG 自制多视角场景并编译为 `.ems1`，请参考根目录 `examples/host-avatar-scene/` 与 `tools/compile_scene.py`。
 
 ## 构建说明
 

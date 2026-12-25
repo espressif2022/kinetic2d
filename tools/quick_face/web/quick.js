@@ -22,9 +22,23 @@ async function post(op, data) {
   return r.json();
 }
 
-function addProject(p) {
+function safeFilename(name) {
+  return (name || 'avatar').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim() || 'avatar';
+}
+
+function addProject(p, replaceId = null) {
+  const select = $('roles');
+  if (replaceId && replaceId !== p.id && projects.has(replaceId)) {
+    projects.delete(replaceId);
+    for (const opt of Array.from(select.options)) {
+      if (opt.value === replaceId) {
+        opt.remove();
+        break;
+      }
+    }
+  }
   if (!projects.has(p.id)) {
-    $('roles').add(new Option(`${p.name} (${p.id.slice(0, 6)})`, p.id));
+    select.add(new Option(`${p.name} (${p.id.slice(0, 6)})`, p.id));
   }
   projects.set(p.id, p);
 }
@@ -34,7 +48,7 @@ function refresh(p) {
   $('save').disabled = false;
   $('download').hidden = !p.saved;
   $('download').href = '/quick-files/' + p.id + '/front.ems1';
-  $('download').download = (p.name || 'avatar') + '_portrait.ems1';
+  $('download').download = safeFilename(p.name) + '_portrait.ems1';
 }
 
 async function loadImage(src) {
@@ -84,9 +98,9 @@ async function drawNative() {
 
   const clip = $('clipSelect').value || 'idle';
   const audioMs = Math.floor(line.currentTime * 1000);
-  const animMs = line.paused
-    ? Math.floor((performance.now() - clipStartTime) % 3600)
-    : audioMs;
+  // Decouple animation clock from the 2.2s demo audio loop so longer clips (e.g. idle
+  // blinking at 2650ms) never truncate or skip frames while audio is playing.
+  const animMs = Math.floor(performance.now() - clipStartTime);
   const bucket = Math.floor(animMs / 40);
   const talk = currentTalkLevel(audioMs);
   const ptrKey = dragPointer ? `${dragPointer[0]},${dragPointer[1]},1` : '0';
@@ -103,6 +117,7 @@ async function drawNative() {
         id: role.id,
         clip,
         ms: bucket * 40,
+        dt: 40,
         talk,
         pointer: dragPointer,
       }),
