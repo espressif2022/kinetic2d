@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.16)
+project(kinetic2d_preview LANGUAGES C)
+get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+add_subdirectory("${ROOT}/components/emote_motion" engine)
+add_executable(preview preview.c ../main/portrait.c)
+target_include_directories(preview PRIVATE ../main)
+target_link_libraries(preview PRIVATE emote::motion)
+enable_testing()
+add_test(NAME portrait_rgb565 COMMAND preview
+    "${ROOT}/projects/quick_face_showcase/assets/bust02.ems1" portrait.ppm)

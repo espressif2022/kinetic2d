@@ -4,25 +4,41 @@
 
 **面向嵌入式屏幕的 C11 角色动画引擎**
 
-从一张头像做出眨眼和口型，或用分层 SVG 编排多视角动作。电脑和 ESP32-S31 播放同一份 EMS1 场景包。
+从一张头像做出眨眼和口型，或用分层 SVG 编排多视角动作。电脑和 ESP32 播放同一份 EMS1 场景包。
 
 [![Host CI](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml/badge.svg)](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml)
 
-<img src="docs/images/kinetic2d.gif" width="660" alt="莓桃、栗禾和星绫的呼吸、眨眼与模拟说话，由主机端 C 播放器渲染">
+<img src="docs/images/kinetic2d.gif" width="752" alt="栗禾随音量张嘴，Mochi 挥手和转身，星绫跟随蓝色指针">
 
-<sub>莓桃 · 栗禾 · 星绫　｜　EMS1 原生渲染，模拟音量驱动，静音循环</sub>
+<sub>栗禾 · 音量口型　｜　Mochi · 挥手与转身　｜　星绫 · 指针跟随</sub>
 
-[制作胸像](#quick-face) · [编排全身动作](#motion-rig) · [用 AI 助手制作](#agent) · [在板上运行](#device)
+[English](README.en.md) · [渲染第一帧](#first-frame) · [制作胸像](#quick-face) · [编排全身动作](#motion-rig) · [用 AI 助手制作](#agent) · [在板上运行](#device)
 
 </div>
+
+上图由原生 C 播放器渲染，采用模拟音量和指针输入，蓝点标出指针位置。引擎直接写入 RGB565 帧缓冲，不依赖 LVGL、SDL 或特定 LCD 驱动。
 
 ## 从手头的素材开始
 
 | 我有 | 可以做什么 | 第一个示例 |
 | --- | --- | --- |
+| CMake 和 C11 编译器 | 在电脑上播放已打包的角色，无需 Python 或开发板 | [渲染第一帧](#first-frame) |
 | 一张正面 PNG、JPEG 或 WebP | 校准双眼和嘴线，预览呼吸、眨眼、口型与头部跟随 | [栗禾 · 从原图到 EMS1](examples/quick-face-bust/README.md) |
 | 分层 SVG、部件支点和动作设计 | 编排动作轨道，切换视角，控制部件遮挡与形变 | [潮汐观察员 · 三视角挥手](examples/host-avatar-scene/README.md) |
-| 已编译的 EMS1 或自己的显示驱动 | 加载场景，输入音量和触摸位置，渲染到 RGB565 缓冲区 | [C11 引擎与接口](components/emote_motion/README.md) |
+| 已编译的 EMS1 或自己的显示驱动 | 加载场景，输入音量和触摸位置，渲染到 RGB565 缓冲区 | [最小 ESP-IDF 示例](examples/esp32-minimal/README.md) |
+
+<a id="first-frame"></a>
+## 先在电脑上渲染一帧
+
+在仓库根目录执行以下命令。主机测试与开发板共用[同一份 C 播放代码](examples/esp32-minimal/main/portrait.c)。
+
+```sh
+cmake -S examples/esp32-minimal/host -B build/mini
+cmake --build build/mini -j
+ctest --test-dir build/mini --output-on-failure
+```
+
+测试会在同一时刻分别渲染静音和张嘴两帧，检查像素变化，并将张嘴帧写到 `build/mini/portrait.ppm`。[查看预期效果](docs/images/minimal.png)
 
 <a id="quick-face"></a>
 ## Quick Face · 让一张头像开口说话
@@ -76,7 +92,27 @@ python3 tools/compile_scene.py examples/host-avatar-scene/tidewatch.scene.json \
 - [Motion Rig Skill](.agents/skills/kinetic2d-motion-rig/SKILL.md) 用于已有分层 SVG 和场景工程的编译、动作修改与多视角验证。
 
 <a id="device"></a>
-## 在 ESP32-S31 Mosaico 上运行
+## 在 ESP32 上运行
+
+### 接自己的 LCD
+
+[最小示例](examples/esp32-minimal/README.md) 把栗禾直接嵌入固件，不依赖 Mosaico、LVGL 或小智。加载 ESP-IDF 6.2 后，可以用带八线 PSRAM 的 ESP32-S3 编译。
+
+```sh
+idf.py -C examples/esp32-minimal set-target esp32s3
+idf.py -C examples/esp32-minimal build
+```
+
+默认通过串口输出像素采样值。接入 LCD 时，替换 [present_rgb565](examples/esp32-minimal/main/main.c) 即可。这个例子使用 IDF 默认分区，Mosaico 设备请使用下方专用工程。
+
+| 测量项 | 数值 | 条件 |
+| --- | ---: | --- |
+| 单帧缓冲 | 450 KiB | 480 × 480 RGB565，另需纹理解码、播放器和 UI 内存 |
+| 栗禾模型 | 143.6 KiB | [内置 EMS1](projects/quick_face_showcase/assets/bust02.ems1) |
+| 最小应用固件 | S3 446.1 KiB / S31 460 KiB | ESP-IDF 6.2 交叉编译，含栗禾模型，未接 LCD |
+| Quick Face Showcase | 18.12 FPS | S31 十角色轮播一轮的渲染循环采样均值，关闭双线性过滤，不代表面板刷新率 |
+
+### ESP32-S31 Mosaico 应用
 
 | 独立工程 | 展示内容 | 构建入口 |
 | --- | --- | --- |
@@ -102,7 +138,7 @@ flowchart LR
     D --> X["小智集成"]
 ```
 
-核心支持矢量光栅化、纹理网格、局部裁剪、弹簧与动作混合。显示驱动和 UI 由应用提供。参阅[主机测试、视差接入和实测记录](docs/integration.md)。
+[C11 引擎](components/emote_motion/README.md)支持矢量光栅化、纹理网格、局部裁剪、弹簧与动作混合。显示驱动和 UI 由应用提供。参阅[主机测试、视差接入和实测记录](docs/integration.md)。
 
 ## 代码与角色资产
 
