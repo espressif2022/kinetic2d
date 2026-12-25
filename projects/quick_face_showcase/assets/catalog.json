@@ -1,0 +1,215 @@
+{
+  "schema": "motion.wardrobe-catalog/1",
+  "avatars": [
+    {
+      "avatar_id": "bust01",
+      "name": "01 莓桃",
+      "default_name": "莓桃",
+      "scene_file": "bust01.ems1",
+      "scene_skin": "",
+      "default_scale": 0.83,
+      "bilinear": false,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "idle",
+          "label": "待机"
+        },
+        {
+          "id": "speak",
+          "label": "说话"
+        }
+      ],
+      "parallax": true
+    },
+    {
+      "avatar_id": "bust02",
+      "name": "02 栗禾",
+      "default_name": "栗禾",
+      "scene_file": "bust02.ems1",
+      "scene_skin": "",
+      "default_scale": 0.83,
+      "bilinear": false,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "idle",
+          "label": "待机"
+        },
+        {
+          "id": "speak",
+          "label": "说话"
+        }
+      ],
+      "parallax": true
+    },
+    {
+      "avatar_id": "bust03",
+      "name": "03 薄荷",
+      "default_name": "薄荷",
+      "scene_file": "bust03.ems1",
+      "scene_skin": "",
+      "default_scale": 0.83,
+      "bilinear": false,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "idle",
+          "label": "待机"
+        },
+        {
+          "id": "speak",
+          "label": "说话"
+        }
+      ],
+      "parallax": true
+    },
+    {
+      "avatar_id": "bust04",
+      "name": "04 星绫",
+      "default_name": "星绫",
+      "scene_file": "bust04.ems1",
+      "scene_skin": "",
+      "default_scale": 0.83,
+      "bilinear": false,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "idle",
+          "label": "待机"
+        },
+        {
+          "id": "speak",
+          "label": "说话"
+        }
+      ],
+      "parallax": true
+    },
+    {
+      "avatar_id": "bust05",
+      "name": "05 杏糖",
+      "default_name": "杏糖",
+      "scene_file": "bust05.ems1",
+      "scene_skin": "",
+      "default_scale": 0.83,
+      "bilinear": false,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "idle",
+          "label": "待机"
+        },
+        {
+          "id": "speak",
+          "label": "说话"
+        }
+      ],
+      "parallax": true
+    },
+    {
+      "avatar_id": "bust06",
+      "name": "06 藤音",
+      "default_name": "藤音",
+      "scene_file": "bust06.ems1",
+      "scene_skin": "",
+      "default_scale": 0.83,
+      "bilinear": false,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "idle",
+          "label": "待机"
+        },
+        {
+          "id": "speak",
+          "label": "说话"
+        }
+      ],
+      "parallax": true
+    },
+    {
+      "avatar_id": "bust07",
+      "name": "07 Hazel",
+      "default_name": "榛果",
+      "scene_file": "bust07.ems1",
+      "scene_skin": "",
+      "default_scale": 0.83,
+      "bilinear": false,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "idle",
+          "label": "待机"
+        },
+        {
+          "id": "speak",
+          "label": "说话"
+        }
+      ],
+      "parallax": true
+    },
+    {
+      "avatar_id": "bust08",
+      "name": "08 雪铃",
+      "default_name": "雪铃",
+      "scene_file": "bust08.ems1",
+      "scene_skin": "",
+      "default_scale": 0.83,
+      "bilinear": false,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "idle",
+          "label": "待机"
+        },
+        {
+          "id": "speak",
+          "label": "说话"
+        }
+      ],
+      "parallax": true
+    },
+    {
+      "avatar_id": "bust09",
+      "name": "09 青玉",
+      "default_name": "青玉",
+      "scene_file": "bust09.ems1",
+      "scene_skin": "",
+      "default_scale": 0.83,
+      "bilinear": false,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "idle",
+          "label": "待机"
+        },
+        {
+          "id": "speak",
+          "label": "说话"
+        }
+      ],
+      "parallax": true
+    },
+    {
+      "avatar_id": "bust10",
+      "name": "10 珊瑚",
+      "default_name": "珊瑚",
+      "scene_file": "bust10.ems1",
+      "scene_skin": "",
+      "default_scale": 0.83,
+      "bilinear": false,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "idle",
+          "label": "待机"
+        },
+        {
+          "id": "speak",
+          "label": "说话"
+        }
+      ],
+      "parallax": true
+    }
+  ]
+}

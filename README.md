@@ -89,6 +89,7 @@ flowchart LR
 | `components/emote_motion/` | 独立 C11 渲染与动作引擎（含 8 组 Host 单测） | Apache-2.0 | [组件说明](components/emote_motion/README.md) |
 | `tools/` | SVG → `.ems1` 编译器、EMS1 验收门禁与 **Quick Face 单图立绘工具** | Apache-2.0 | [Quick Face 说明](tools/quick_face/README.md) |
 | `examples/host-avatar-scene/` | 原创极简示例：`tidewatch`（3 视角）与 `clayfox`（单视角） | Apache-2.0 | [编译示例](examples/host-avatar-scene/README.md) |
+| `projects/quick_face_showcase/` | 独立胸像轮播，含 10 个角色的待机、眨眼和模拟口型 | Apache-2.0（代码） | [Quick Face Showcase](projects/quick_face_showcase/README.md) |
 | `projects/roster_showcase/` | 轻量 EMS1 多角色演示（含 **BMI270 2.5D 视差**、转身、缩放） | Apache-2.0 | [Showcase 说明](projects/roster_showcase/README.md) |
 | `projects/xiaozhi_dafeiyu/` | 小智语音数字人（Mosaico Ideas 安装码 `200303`，基于固定版本的 submodule） | MIT | [小智大肥鱼说明](projects/xiaozhi_dafeiyu/README.md) |
 
@@ -159,6 +160,9 @@ done
 
 ```sh
 export MOSAICO_VIBE_ROOT=/path/to/esp-mosaico-vibe
+
+# 构建独立的十角色胸像展示
+idf.py --preview -C projects/quick_face_showcase build
 
 # 构建 Roster Showcase（含 BMI270 2.5D 视差）
 idf.py --preview -C projects/roster_showcase \

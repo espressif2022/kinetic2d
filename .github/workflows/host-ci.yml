@@ -66,3 +66,6 @@ jobs:
           cmake --build tools/quick_face/build -j"$(nproc)"
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
             python3 -m unittest discover -s tests -p 'test_quick_face.py' -v
+
+      - name: Validate Quick Face Showcase portraits
+        run: python3 tools/avatar_ems1_gate.py --mode portrait projects/quick_face_showcase/assets/*.ems1
