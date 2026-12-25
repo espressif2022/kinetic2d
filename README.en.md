@@ -108,9 +108,14 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 ### 2.5D Skeletal Stage & RIG2 (Bluetooth Dual-Idol)
 
-Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repository includes a **2.5D skeletal stage pipeline** (`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`) built on `emote_motion`. It drives full-body dances and lip-sync from pre-packed VMD/VRMA motion banks and live Bluetooth A2DP beat/vocal analysis.
+Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repository includes a **2.5D skeletal stage pipeline** (`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`) built on `emote_motion`. It drives full-body dances and lip-sync from pre-packed VMD/VRMA motion banks and live Bluetooth A2DP beat/vocal analysis. Both previews below are rendered by the same native C player on the same dance bank:
 
-The stage switches live between the native 16-view EMS1 role (`tianyi_live.ems1`) and data-driven **RIG2** roles ([Ningxiaoyou example](examples/rig2/README.md) with [shared HND1 hand poses](examples/rig2-hands/README.md)). See [RIG2 packaging notes](tools/rig2/registered_art.md).
+| Luo Tianyi · Native EMS1 | Ningxiaoyou · Canonical RIG2 |
+| :---: | :---: |
+| ![Luo Tianyi dancing, singing and turning on the live stage](docs/images/stage-tianyi.gif) | ![Ningxiaoyou dancing and turning with RIG2 and shared hand poses](docs/images/stage-ningxiaoyou.gif) |
+| 16-view native EMS1 with twin-tail physics and vowel mouth patches | Pre-baked layered PNG RIG2 + shared HND1 hand poses |
+
+The stage switches live between both formats. See [RIG2 examples](examples/rig2/README.md), [shared HND1 hand poses](examples/rig2-hands/README.md), and [RIG2 packaging notes](tools/rig2/registered_art.md).
 
 ```sh
 cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release

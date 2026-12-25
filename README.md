@@ -113,9 +113,14 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 ### 2.5D 骨骼舞台与 RIG2（蓝牙双歌姬）
 
-除走 `em_scene_player` 的 Quick Face 和 Motion Rig 外，仓库还收录了基于 `emote_motion` 的 **2.5D 骨骼舞台链路**（`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`），用离线 VMD/VRMA 动作包与蓝牙 A2DP 实时节拍/人声分析驱动全身舞蹈与口型。
+除走 `em_scene_player` 的 Quick Face 和 Motion Rig 外，仓库还收录了基于 `emote_motion` 的 **2.5D 骨骼舞台链路**（`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`），用离线 VMD/VRMA 动作包与蓝牙 A2DP 实时节拍/人声分析驱动全身舞蹈与口型。下面两张预览由同一份主机端 C 播放器渲染、共用同一段舞蹈动作：
 
-舞台同时支持原生 16 视角 EMS1（洛天依 `tianyi_live.ems1`）和面向新角色的数据驱动 **RIG2** 格式（[柠小柚示例](examples/rig2/README.md)与[共享五姿态手型 HND1](examples/rig2-hands/README.md)），详见 [RIG2 打包与接入说明](tools/rig2/registered_art.md)。
+| 洛天依 · 原生 EMS1 | 柠小柚 · 规范化 RIG2 |
+| :---: | :---: |
+| ![洛天依在星夜舞台随节拍起舞、闭眼唱歌并转身](docs/images/stage-tianyi.gif) | ![柠小柚在同一舞台用 RIG2 驱动舞蹈、口型与转身背发](docs/images/stage-ningxiaoyou.gif) |
+| 16 视角原生 EMS1、双马尾物理与五元音口型 | 分层图集离线烘焙 RIG2 + 共享五姿态手型 HND1 |
+
+舞台支持实时切换上述两类角色，详见 [RIG2 示例与构建](examples/rig2/README.md)、[共享手型 HND1](examples/rig2-hands/README.md) 与 [RIG2 打包说明](tools/rig2/registered_art.md)。
 
 ```sh
 cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
