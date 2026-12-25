@@ -87,3 +87,18 @@ jobs:
           name: portrait-review
           path: build/portrait-review/
           if-no-files-found: error
+
+      - name: Build and verify 2.5D dual-idol stage & RIG2/HND1 compiler
+        run: |
+          python3 -m pip install --quiet -r tools/rig2/requirements.txt
+          cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/stage-check --target stage_vmd_test stage_inject -j"$(nproc)"
+          ctest --test-dir build/stage-check --output-on-failure
+          python3 tools/rig2/registered_art.py \
+            examples/rig2/ningxiaoyou/manifest.json build/stage-check/ning.rig2
+          python3 tools/rig2/hand_atlas.py \
+            examples/rig2-hands/hand.json build/stage-check/hands.bin
+          build/stage-check/stage_vmd_test \
+            projects/tianyi_stage/wardrobe/tianyi_live.ems1 \
+            projects/tianyi_vmd/main \
+            build/stage-check/ning.rig2 --expect-mouth

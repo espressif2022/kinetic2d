@@ -4,9 +4,9 @@
 
 **A C11 character animation engine for embedded displays**
 
-Turn a portrait into a talking avatar or animate layered SVGs across multiple views. Preview the same EMS1 scene on a desktop and an ESP32.
+Turn a portrait into an expressive talking avatar, animate layered SVGs across multiple views, or bake multi-view PNG atlases into RIG2 for a 2.5D skeletal dance stage. Desktop and ESP32 share the same C11 renderer.
 
-[简体中文](README.md) · [Quick Face](#quick-face) · [Motion Rig](#motion-rig) · [ESP32](#esp32) · [Agent skills](#agent-skills)
+[简体中文](README.md) · [Quick Face](#quick-face) · [Motion Rig](#motion-rig) · [2.5D Stage](#stage) · [ESP32](#esp32) · [Agent skills](#agent-skills)
 
 [![Host CI](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml/badge.svg)](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml)
 
@@ -57,7 +57,7 @@ Open [Quick Face Studio](http://127.0.0.1:8765/) and drop in [Lihe](examples/qui
 
 The screenshot uses the [calibrated Lihe example](examples/quick-face-bust/README.md). NumPy and manual placement work offline. Optional MediaPipe inference runs in the browser only. To rebuild the sample on Linux with GNU patch, CMake and sanitizer support, run `python3 examples/quick-face-bust/build.py`.
 
-[Quick Face Showcase](projects/quick_face_showcase/README.md) cycles through ten calibrated portraits on ESP32-S31. Speech is driven by a synthetic level envelope. No speech service or XiaoZhi submodule is required.
+[Quick Face Showcase](projects/quick_face_showcase/README.md) cycles through ten calibrated portraits on ESP32-S31 with eight expressions (idle, speak, happy, sparkle, shy, surprised, angry, and teary). Speech is driven by a synthetic level envelope. No speech service or XiaoZhi submodule is required.
 
 ![Ten portraits captured on an ESP32-S31](projects/quick_face_showcase/preview.png)
 
@@ -74,13 +74,14 @@ Dafeiyu features the character 溟月 by 上善无形, with rigging based on wor
 
 ### Choose an authoring path
 
-| Goal | Quick Face | Motion Rig |
-| --- | --- | --- |
-| Starting material | One front-facing portrait | Layered SVGs, pivots and tracks |
-| Expression and interaction | Calibrate eyes and mouth for blinks, speech and head movement | Bind facial expressions, limbs and live input to separate channels |
-| Turns and walking | Designed for front-facing portraits | Supply views and gaits, with optional outfits |
+| Goal | Quick Face | Motion Rig | 2.5D Stage · RIG2 |
+| --- | --- | --- | --- |
+| Starting material | One front-facing portrait | Layered SVGs, pivots and tracks | Multi-view layered PNG atlases and `manifest.json` |
+| Output & player | EMS1 → `em_scene_player` | EMS1 → `em_scene_player` | RIG2 (plus legacy 16-view EMS1) → `tianyi_vmd/demo.c` |
+| Expression and interaction | Calibrate eyes and mouth for blinks, speech, 8 expressions and head movement | Bind facial expressions, limbs and live input to separate channels | Live Bluetooth beat/vocal analysis driving full-body dance, lip-sync and hand poses |
+| Turns and motion | Designed for front-facing portraits | Supply views and gaits, with optional outfits | Shared offline VMD/VRMA dance and idle banks with 360° view switching |
 
-Both paths produce EMS1 bundles. The player switches between views and outfits present in a bundle. The scene compiler does not infer a back view, hidden limbs or a walk cycle from a single PNG.
+All three paths run on the same `emote_motion` C11 renderer. Quick Face and Motion Rig compile to EMS1; the 2.5D stage bakes layered PNG atlases into RIG2. The scene compiler does not infer a back view, hidden limbs or a walk cycle from a single PNG.
 
 **Combining motion at runtime.** Parent nodes carry props with an arm, and textured meshes deform clothing. Separate action layers let speech respond to audio levels while the body follows a clip. On the device, touch or BMI270 input can drive gaze, head and shoulder movement. The [roster catalog](projects/roster_showcase/assets/catalog.json) maps outfits to models and skins.
 
@@ -106,18 +107,22 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 [Preview and compare frames](examples/host-avatar-scene/README.md#preview) · [Stride and turn API](components/emote_motion/include/emote_motion/widget/em_scene_locomotion.h) · [Touch and BMI270 response](projects/roster_showcase/main/parallax_follow.h) · [Device screenshot](docs/images/roster_showcase_live.png)
 
+<a id="stage"></a>
 ### 2.5D Skeletal Stage & RIG2 (Bluetooth Dual-Idol)
 
 Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repository includes a **2.5D skeletal stage pipeline** (`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`) built on `emote_motion`. It drives full-body dances and lip-sync from pre-packed VMD/VRMA motion banks and live Bluetooth A2DP beat/vocal analysis. Both previews below are rendered by the same native C player on the same dance bank:
 
-| Luo Tianyi · Native EMS1 | Ningxiaoyou · Canonical RIG2 |
+| Xingge · Native EMS1 | Ningxiaoyou · Canonical RIG2 |
 | :---: | :---: |
-| ![Luo Tianyi dancing, singing and turning on the live stage](docs/images/stage-tianyi.gif) | ![Ningxiaoyou dancing and turning with RIG2 and shared hand poses](docs/images/stage-ningxiaoyou.gif) |
-| 16-view native EMS1 with twin-tail physics and vowel mouth patches | Pre-baked layered PNG RIG2 + shared HND1 hand poses |
+| ![Xingge dancing, singing and turning on the live stage](docs/images/stage-tianyi.gif) | ![Ningxiaoyou dancing and turning with RIG2 and shared hand poses](docs/images/stage-ningxiaoyou.gif) |
+| Legacy 16-view native EMS1 example with twin-tail physics and vowel patches | Pre-baked layered PNG RIG2 + shared HND1 hand poses |
 
-The stage switches live between both formats. See [RIG2 examples](examples/rig2/README.md), [shared HND1 hand poses](examples/rig2-hands/README.md), and [RIG2 packaging notes](tools/rig2/registered_art.md).
+Stage character art and offline motion banks are for non-commercial technical demonstrations only; the native EMS1 demo role is slated to be replaced with an original character. [Asset notices](THIRD_PARTY_NOTICES.md)
+
+The stage switches live between both formats. See [Bluetooth stage build notes](projects/tianyi_stage/README.md), [RIG2 examples](examples/rig2/README.md), [shared HND1 hand poses](examples/rig2-hands/README.md), and [RIG2 packaging notes](tools/rig2/registered_art.md).
 
 ```sh
+python3 -m pip install -r tools/rig2/requirements.txt
 cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
 cmake --build build/stage-check --target stage_vmd_test stage_inject -j
 python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json build/stage-check/ning.rig2
@@ -146,9 +151,9 @@ The following apps require `MOSAICO_VIBE_ROOT` pointing to an esp-mosaico-vibe c
 
 | Application | Build from the repository root |
 | --- | --- |
-| [Ten portraits](projects/quick_face_showcase/README.md) | `idf.py --preview -C projects/quick_face_showcase build` |
+| [Ten portraits (8 expressions)](projects/quick_face_showcase/README.md) | `idf.py --preview -C projects/quick_face_showcase build` |
 | [Full-body characters](projects/roster_showcase/README.md) | `idf.py --preview -C projects/roster_showcase build` |
-| [Bluetooth dual-idol stage](examples/rig2/README.md) | `idf.py -C projects/tianyi_stage -DTIANYI_SECOND_ROLE=.../ning.rig2 -DTIANYI_HAND_ATLAS=.../hands.bin build` |
+| [Bluetooth dual-idol stage](projects/tianyi_stage/README.md) | `idf.py --preview -C projects/tianyi_stage build` (see project README for dual-role flags) |
 | [XiaoZhi voice assistant](projects/xiaozhi_dafeiyu/README.md) | `./projects/xiaozhi_dafeiyu/build.sh` |
 
 ## Agent skills
@@ -161,6 +166,26 @@ Try this in a client that discovers repository skills.
 
 ## Runtime and licensing
 
-Both authoring paths compile to EMS1. The [C11 runtime](components/emote_motion/README.md) loads the scene, mixes channels, deforms meshes and renders into your framebuffer. See [integration notes](docs/integration.md) for host tests and input handling.
+```mermaid
+flowchart LR
+    A["Front Portrait"] --> Q["Quick Face Studio"]
+    B["Layered SVG + Scene/Motion JSON"] --> C["Scene Compiler"]
+    Q --> C
+    C --> E["EMS1"]
+    E --> P["em_scene_player"]
+    G["Multi-view Layered PNG + manifest.json"] --> RC["RIG2 / HND1 Compiler"]
+    RC --> RG["RIG2 + VMD/VRMA Banks"]
+    RG --> V["2.5D Stage Player · demo.c"]
+    P --> R["emote_motion · C11"]
+    V --> R
+    R --> H["Host Preview & Tests"]
+    R --> D["RGB565 Framebuffer"]
+    D --> F["Quick Face Showcase"]
+    D --> S["Roster Showcase"]
+    D --> T["Bluetooth Dual-Idol Stage"]
+    D --> X["XiaoZhi Integration"]
+```
+
+Quick Face and Motion Rig compile to EMS1, while the 2.5D stage bakes layered PNG atlases into RIG2. All three render through the same [C11 runtime](components/emote_motion/README.md) into your RGB565 framebuffer. See [integration notes](docs/integration.md) for host tests and input handling.
 
 The engine and tools use Apache-2.0. The XiaoZhi integration includes MIT and Apache-2.0 code. Some artwork is restricted to non-commercial demonstrations, and Dafeiyu has attribution and share-alike terms. Check [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) before redistributing assets.

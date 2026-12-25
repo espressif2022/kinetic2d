@@ -1,0 +1,54 @@
+# 蓝牙双歌姬舞台（Live Stage · 2.5D 骨骼）
+
+ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP 音箱链路与实时节拍/人声共振峰分析，由 `projects/tianyi_vmd/main/demo.c` 播放离线 VMD/VRMA 舞蹈与待机动作，在 480 × 480 圆屏上同时支持原生 16 视角 EMS1 演示角色（星歌）与规范化 **RIG2** 角色（柠小柚）实时切换。
+
+| 星歌 · 原生 EMS1 | 柠小柚 · 规范化 RIG2 |
+| :---: | :---: |
+| ![星歌舞台预览](../../docs/images/stage-tianyi.gif) | ![柠小柚舞台预览](../../docs/images/stage-ningxiaoyou.gif) |
+
+## 主机回归验证
+
+从 `kinetic2d` 根目录执行。编译 `RIG2` 与共享手型 `HND1` 需要安装 `tools/rig2/requirements.txt`（NumPy 与 OpenCV）：
+
+```sh
+python3 -m pip install -r tools/rig2/requirements.txt
+cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
+cmake --build build/stage-check --target stage_vmd_test stage_inject -j
+ctest --test-dir build/stage-check --output-on-failure
+python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json build/stage-check/ning.rig2
+python3 tools/rig2/hand_atlas.py examples/rig2-hands/hand.json build/stage-check/hands.bin
+build/stage-check/stage_vmd_test \
+  projects/tianyi_stage/wardrobe/tianyi_live.ems1 \
+  projects/tianyi_vmd/main \
+  build/stage-check/ning.rig2 --expect-mouth
+```
+
+## 构建 ESP32-S31 固件
+
+先加载 ESP-IDF 6.2 环境（实测提交 `7b9cc1ac79f865983f59bb8ff3ff43eb74ff1dbe`）并设置 `MOSAICO_VIBE_ROOT`：
+
+```sh
+export MOSAICO_VIBE_ROOT=/path/to/esp-mosaico-vibe
+
+# 仅打包默认原生角色
+idf.py --preview -C projects/tianyi_stage build
+
+# 同时打包柠小柚（RIG2）与共享五姿态手型（HND1），上板后在左上角菜单切换角色
+idf.py --preview -C projects/tianyi_stage \
+  -DTIANYI_SECOND_ROLE="$PWD/build/stage-check/ning.rig2" \
+  -DTIANYI_HAND_ATLAS="$PWD/build/stage-check/hands.bin" \
+  build
+```
+
+恢复默认单角色构建时清空 CMake 缓存项即可：`-DTIANYI_SECOND_ROLE= -DTIANYI_HAND_ATLAS=`。
+
+通过 ESP-Iris 更新整包（含应用、分区表与 `assets.bin`）：
+
+```sh
+cd "$MOSAICO_VIBE_ROOT"
+python3 mosaico.py iris system-update \
+  --project /path/to/kinetic2d/projects/tianyi_stage \
+  --device-id "$DEVICE_ID"
+```
+
+更多 RIG2 分层规范与示例请参考 [examples/rig2/README.md](../../examples/rig2/README.md)、[examples/rig2-hands/README.md](../../examples/rig2-hands/README.md) 与 [tools/rig2/registered_art.md](../../tools/rig2/registered_art.md)。角色与舞台演示资产仅用于非商业技术演示，详见 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)。

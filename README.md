@@ -4,7 +4,7 @@
 
 **面向嵌入式屏幕的 C11 角色动画引擎**
 
-从一张头像做出眨眼和口型，或用分层 SVG 编排多视角动作。电脑和 ESP32 播放同一份 EMS1 场景包。
+从一张头像做出眨眼、口型与 8 种表情，用分层 SVG 编排多视角全身动作，或把多视角分层图集编译为 RIG2 接入 2.5D 骨骼舞蹈舞台。电脑和 ESP32 共用同一套 C11 渲染引擎。
 
 [![Host CI](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml/badge.svg)](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml)
 
@@ -12,7 +12,7 @@
 
 <sub>栗禾 · 音量口型　｜　Mochi · 挥手与转身　｜　星绫 · 指针跟随</sub>
 
-[English](README.en.md) · [渲染第一帧](#first-frame) · [制作胸像](#quick-face) · [编排全身动作](#motion-rig) · [用 AI 助手制作](#agent) · [在板上运行](#device)
+[English](README.en.md) · [渲染第一帧](#first-frame) · [制作胸像](#quick-face) · [编排全身动作](#motion-rig) · [2.5D 舞台](#stage) · [用 AI 助手制作](#agent) · [在板上运行](#device)
 
 </div>
 
@@ -61,7 +61,7 @@ python3 tools/quick_face/serve.py
 
 ### 十人胸像轮播
 
-[Quick Face Showcase](projects/quick_face_showcase/README.md) 收录了 10 个校准后的角色。板上可切换角色、锁定当前人物或自动轮播，演示口型用模拟音量驱动。无需语音服务或小智子模块。
+[Quick Face Showcase](projects/quick_face_showcase/README.md) 收录了 10 个校准后的角色，支持待机、说话、开心、星星眼、害羞、惊讶、生气与委屈 8 种表情动作。板上可切换角色、锁定当前人物或自动轮播，演示口型用模拟音量驱动。无需语音服务或小智子模块。
 
 ![十个胸像的 ESP32-S31 实机截图](projects/quick_face_showcase/preview.png)
 
@@ -79,13 +79,14 @@ python3 tools/quick_face/serve.py
 
 ### 先选制作方式
 
-| 需求 | Quick Face | Motion Rig |
-| --- | --- | --- |
-| 起始素材 | 一张正面头像或胸像 | 分层 SVG、节点支点和动作轨道 |
-| 表情与交互 | 校准眼嘴，驱动眨眼、口型和头肩跟随 | 将表情、肢体和实时输入绑定到各自的通道 |
-| 转身与行走 | 以正面表情为主 | 手工提供视角与步态，可配合多套造型 |
+| 需求 | Quick Face | Motion Rig | 2.5D 舞台 · RIG2 |
+| --- | --- | --- | --- |
+| 起始素材 | 一张正面头像或胸像 | 分层 SVG、节点支点和动作轨道 | 多视角分层 PNG 图集与 `manifest.json` |
+| 输出格式与播放器 | EMS1 → `em_scene_player` | EMS1 → `em_scene_player` | RIG2（并兼容既有 16 视角 EMS1）→ `tianyi_vmd/demo.c` |
+| 表情与交互 | 校准眼嘴，驱动眨眼、口型、8 种表情与头肩跟随 | 将表情、肢体和实时输入绑定到独立通道 | 实时蓝牙节拍/人声共振峰驱动全身舞蹈、口型与手势 |
+| 转身与动作 | 以正面表情为主 | 手工提供视角与步态，支持多套造型 | 共用离线 VMD/VRMA 舞蹈与待机动作包，支持 360° 视角切换 |
 
-两条路线都输出 EMS1。播放器能切换模型里已有的视角和造型。仓库提供场景编译器与示例，单张 PNG 不会自动生成背面、被遮挡的肢体或整套步态。
+三条路线底层都运行在同一个 `emote_motion` C11 引擎上。Quick Face 与 Motion Rig 输出 EMS1；2.5D 舞台离线烘焙为 RIG2。单张 PNG 不会自动生成背面、被遮挡的肢体或整套步态。
 
 **运行时如何组合动作？** 节点层级让道具跟随手臂，纹理网格让衣物局部形变。分层动作可以把身体动作和音量驱动的口型分开控制。板端还可以把触摸或 BMI270 倾斜量映射到视线、头部和肩膀。换装由[角色目录](projects/roster_showcase/assets/catalog.json)选择模型与造型。
 
@@ -111,18 +112,22 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 [查看实帧和修改前后对比](examples/host-avatar-scene/README.md#preview) · [步幅与转向接口](components/emote_motion/include/emote_motion/widget/em_scene_locomotion.h) · [触摸与 BMI270 跟随实现](projects/roster_showcase/main/parallax_follow.h) · [全身角色实机截图](docs/images/roster_showcase_live.png)
 
+<a id="stage"></a>
 ### 2.5D 骨骼舞台与 RIG2（蓝牙双歌姬）
 
 除走 `em_scene_player` 的 Quick Face 和 Motion Rig 外，仓库还收录了基于 `emote_motion` 的 **2.5D 骨骼舞台链路**（`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`），用离线 VMD/VRMA 动作包与蓝牙 A2DP 实时节拍/人声分析驱动全身舞蹈与口型。下面两张预览由同一份主机端 C 播放器渲染、共用同一段舞蹈动作：
 
-| 洛天依 · 原生 EMS1 | 柠小柚 · 规范化 RIG2 |
+| 星歌 · 原生 EMS1 | 柠小柚 · 规范化 RIG2 |
 | :---: | :---: |
-| ![洛天依在星夜舞台随节拍起舞、闭眼唱歌并转身](docs/images/stage-tianyi.gif) | ![柠小柚在同一舞台用 RIG2 驱动舞蹈、口型与转身背发](docs/images/stage-ningxiaoyou.gif) |
-| 16 视角原生 EMS1、双马尾物理与五元音口型 | 分层图集离线烘焙 RIG2 + 共享五姿态手型 HND1 |
+| ![星歌在星夜舞台随节拍起舞、闭眼唱歌并转身](docs/images/stage-tianyi.gif) | ![柠小柚在同一舞台用 RIG2 驱动舞蹈、口型与转身背发](docs/images/stage-ningxiaoyou.gif) |
+| 16 视角原生 EMS1 兼容示例、双马尾物理与五元音口型 | 分层图集离线烘焙 RIG2 + 共享五姿态手型 HND1 |
 
-舞台支持实时切换上述两类角色，详见 [RIG2 示例与构建](examples/rig2/README.md)、[共享手型 HND1](examples/rig2-hands/README.md) 与 [RIG2 打包说明](tools/rig2/registered_art.md)。
+上述双歌姬舞台角色与离线动作仅作非商业技术演示，原生 EMS1 角色后续计划替换为原创形象。[素材说明](THIRD_PARTY_NOTICES.md)
+
+舞台支持实时切换上述两类角色，详见 [蓝牙双歌姬舞台构建说明](projects/tianyi_stage/README.md)、[RIG2 示例](examples/rig2/README.md)、[共享手型 HND1](examples/rig2-hands/README.md) 与 [RIG2 打包说明](tools/rig2/registered_art.md)。
 
 ```sh
+python3 -m pip install -r tools/rig2/requirements.txt
 cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
 cmake --build build/stage-check --target stage_vmd_test stage_inject -j
 python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json build/stage-check/ning.rig2
@@ -164,9 +169,9 @@ idf.py -C examples/esp32-minimal build
 
 | 独立工程 | 展示内容 | 构建入口 |
 | --- | --- | --- |
-| [Quick Face Showcase](projects/quick_face_showcase/README.md) | 胸像轮播、模拟口型 | `idf.py --preview -C projects/quick_face_showcase build` |
+| [Quick Face Showcase](projects/quick_face_showcase/README.md) | 十人胸像轮播、8 种表情与模拟口型 | `idf.py --preview -C projects/quick_face_showcase build` |
 | [Roster Showcase](projects/roster_showcase/README.md) | 全身动作、多视角与交互 | `idf.py --preview -C projects/roster_showcase build` |
-| [蓝牙双歌姬舞台](examples/rig2/README.md) | 蓝牙 A2DP 节拍舞蹈、洛天依（EMS1）与柠小柚（RIG2）切换 | `idf.py -C projects/tianyi_stage -DTIANYI_SECOND_ROLE=.../ning.rig2 -DTIANYI_HAND_ATLAS=.../hands.bin build` |
+| [蓝牙双歌姬舞台](projects/tianyi_stage/README.md) | 蓝牙 A2DP 节拍舞蹈、EMS1 与 RIG2 双角色切换 | `idf.py --preview -C projects/tianyi_stage build`（双角色参数见工程 README） |
 | [小智数字人](projects/xiaozhi_dafeiyu/README.md) | 将语音、触摸和表情接入应用 | `./projects/xiaozhi_dafeiyu/build.sh` |
 
 先加载 ESP-IDF 6.2 环境，设置 `MOSAICO_VIBE_ROOT` 指向带板级依赖的 `esp-mosaico-vibe` 工作区。实测 ESP-IDF 提交为 `7b9cc1ac79f865983f59bb8ff3ff43eb74ff1dbe`。只有小智工程需要初始化上游子模块。切换应用前阅读对应项目的分区与更新说明。
@@ -179,11 +184,17 @@ flowchart LR
     B["分层 SVG + 场景与动作 JSON"] --> C["Scene Compiler"]
     Q --> C
     C --> E["EMS1"]
-    E --> R["emote_motion · C11"]
+    E --> P["em_scene_player"]
+    G["多视角分层 PNG + manifest.json"] --> RC["RIG2 / HND1 Compiler"]
+    RC --> RG["RIG2 + VMD/VRMA 动作包"]
+    RG --> V["2.5D 舞台播放器 · demo.c"]
+    P --> R["emote_motion · C11"]
+    V --> R
     R --> H["主机预览与测试"]
     R --> D["RGB565 显示缓冲区"]
     D --> F["Quick Face Showcase"]
     D --> S["Roster Showcase"]
+    D --> T["蓝牙双歌姬舞台"]
     D --> X["小智集成"]
 ```
 
