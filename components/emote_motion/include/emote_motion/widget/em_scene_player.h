@@ -128,6 +128,14 @@ typedef struct {
 } em_scene_pose_edit_t;
 
 typedef struct {
+    float sparkle;     /**< 0..1: twinkling 4-point stars on open eyes. */
+    float tears;       /**< 0..1: glossy lower-lid meniscus + corner teardrops. */
+    float anger;       /**< 0..1: red anime temple anger mark. */
+    float mouth_cat;   /**< 0..1: playful ':3' cat mouth. */
+    float mouth_wave;  /**< 0..1: trembling '~' pout/teary mouth. */
+} em_scene_face_fx_t;
+
+typedef struct {
     const em_scene_asset_t *asset;
     em_disp_t *disp;
     em_action_runtime_t action_rt;
@@ -197,6 +205,8 @@ typedef struct {
     uint16_t ch_fx_tears;
     uint16_t ch_fx_sparkle;
     uint16_t ch_fx_anger;
+    uint16_t wink_parts[2];
+    em_scene_face_fx_t face_fx;
     em_scene_stats_t stats;
 } em_scene_player_t;
 
@@ -251,6 +261,7 @@ void em_scene_player_set_pointer(em_scene_player_t *player,
                                  bool pressed);
 void em_scene_player_set_tilt(em_scene_player_t *player, float tilt_x);
 void em_scene_player_set_talk_level(em_scene_player_t *player, float level);
+void em_scene_player_set_face_fx(em_scene_player_t *player, const em_scene_face_fx_t *fx);
 void em_scene_player_impulse_springs(em_scene_player_t *player, float impulse);
 esp_err_t em_scene_player_set_input(em_scene_player_t *player,
                                     uint16_t input_idx,

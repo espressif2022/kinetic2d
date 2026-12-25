@@ -318,10 +318,17 @@ async function start() {
     badge.title = '可选运行 python3 tools/quick_face/fetch_mediapipe.py 启用浏览器 468 点人脸定位';
   }
 
+  const clipLabels = {
+    idle: 'idle · 待机', speak: 'speak · 说话', listen: 'listen · 倾听',
+    wave: 'wave · 打招呼', happy: 'happy · 开心笑', wink: 'wink · 俏皮眨眼',
+    sparkle: 'sparkle · 星星眼', shy: 'shy · 害羞脸红', think: 'think · 思考',
+    surprise: 'surprise · 惊讶', angry: 'angry · 生气', sad: 'sad · 泪眼难过',
+    cry: 'cry · 委屈掉泪', nod: 'nod · 点头', shake: 'shake · 摇头', sleepy: 'sleepy · 犯困',
+  };
   const clipSel = $('clipSelect');
   clipSel.innerHTML = '';
   for (const name of (appConfig.clips || ['idle'])) {
-    clipSel.add(new Option(name, name));
+    clipSel.add(new Option(clipLabels[name] || name, name));
   }
 
   const audio = await fetch('/quick-line.wav');

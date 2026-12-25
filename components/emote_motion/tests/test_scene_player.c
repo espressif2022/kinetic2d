@@ -2101,6 +2101,96 @@ static void test_flip_x_spring_impulse_and_turn_yaw_continuity(void)
     em_canvas_destroy(canvas);
 }
 
+static void test_portrait_face_fx_api(void)
+{
+    static const em_action_channel_desc_t channels[] = {
+        {"eye_open", 0.0f, 1.0f, 1.0f},
+        {"eye_smile", 0.0f, 1.0f, 0.0f},
+        {"mouth_open", 0.0f, 1.0f, 0.0f},
+    };
+    static const em_action_clip_t clips[] = {
+        {.id = "idle", .duration_ms = 1000, .loop = true},
+    };
+    static const em_action_layer_desc_t layers[] = {
+        {"base", 0, EM_ACTION_LAYER_OVERRIDE, EM_ACTION_DRIVER_CLIP, 0, 0xFFFFFFFFULL, 1.0f},
+    };
+    static const em_action_asset_t actions = {
+        .schema_version = EM_ACTION_SCHEMA_VERSION, .viewbox_w = 128, .viewbox_h = 128,
+        .channels = channels, .channel_count = 3, .clips = clips, .clip_count = 1,
+        .layers = layers, .layer_count = 1,
+    };
+    static const em_scene_point_t points[] = {
+        {16, 16}, {112, 16}, {112, 112}, {16, 112},
+    };
+    static const uint32_t palette[] = {0x000000U, 0x404040U};
+    static const em_scene_part_t parts[] = {
+        {.kind = EM_SCENE_PART_FILL, .color_idx = 1, .opacity = 255, .point_offset = 0, .point_count = 4},
+    };
+    static const em_scene_node_t nodes[] = {
+        {.id = "head", .parent = -1, .part_idx = 0, .clip_node_idx = -1, .pivot = {64, 64}, .base_sx = 1, .base_sy = 1},
+    };
+    /* Portrait face: eye_node_idx == -1, valid eye centers & eye_half_w. */
+    static const em_scene_face_t face = {
+        .torso_node_idx = -1, .head_node_idx = 0, .bangs_node_idx = -1,
+        .arm_l_node_idx = -1, .arm_r_node_idx = -1,
+        .eyes = {
+            {.eye_node_idx = -1, .iris_node_idx = -1, .center = {46, 56}},
+            {.eye_node_idx = -1, .iris_node_idx = -1, .center = {82, 56}},
+        },
+        .mouth = {64, 84}, .eye_half_w = 12.0f,
+        .mouth_closed_half_w = 8.0f, .mouth_closed_stroke = 1.5f, .mouth_open_stroke = 1.5f,
+        .mouth_line_color = 0xFFFFU, .mouth_in_color = 0x7800U, .tongue_color = 0xF800U,
+        .ch_look_scale = UINT16_MAX, .ch_body_lean = UINT16_MAX, .ch_squash = UINT16_MAX,
+        .ch_head_y = UINT16_MAX, .ch_yaw = UINT16_MAX, .ch_roll = UINT16_MAX,
+        .ch_gaze_x = UINT16_MAX, .ch_gaze_y = UINT16_MAX, .ch_eye_open = 0,
+        .ch_eye_smile = 1, .ch_wink_r = UINT16_MAX, .ch_mouth_open = 2,
+        .ch_mouth_smile = UINT16_MAX, .ch_blush = UINT16_MAX, .ch_press_react = UINT16_MAX,
+        .in_talk_level = UINT16_MAX,
+    };
+    em_scene_asset_t asset = make_minimal_scene(&actions, nodes, 1, parts, 1, points, 4, palette, 2);
+    asset.face = &face;
+
+    em_canvas_t *canvas = em_canvas_create(128, 128);
+    assert(canvas);
+    em_scene_player_t player;
+    assert(em_scene_player_init(&player, em_canvas_display(canvas), &asset) == ESP_OK);
+
+    static uint16_t fb_base[128 * 128], fb_fx[128 * 128];
+    memset(fb_base, 0, sizeof(fb_base));
+    assert(em_scene_player_commit(&player) == ESP_OK);
+    assert(em_canvas_begin_frame(canvas, fb_base, 128) == ESP_OK);
+    assert(em_scene_player_draw(&player, canvas) == ESP_OK);
+    em_canvas_end_frame(canvas);
+
+    /* Each vector expression FX must draw visible pixels on portrait scenes (eye_node_idx == -1). */
+    const em_scene_face_fx_t cases[] = {
+        {.sparkle = 1.0f, .mouth_cat = 0.9f},
+        {.tears = 1.0f, .mouth_wave = 0.9f},
+        {.anger = 1.0f},
+    };
+    for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); ++c) {
+        em_scene_player_set_face_fx(&player, &cases[c]);
+        memset(fb_fx, 0, sizeof(fb_fx));
+        assert(em_scene_player_commit(&player) == ESP_OK);
+        assert(em_canvas_begin_frame(canvas, fb_fx, 128) == ESP_OK);
+        assert(em_scene_player_draw(&player, canvas) == ESP_OK);
+        em_canvas_end_frame(canvas);
+        assert(memcmp(fb_base, fb_fx, sizeof(fb_base)) != 0);
+    }
+
+    /* Reset via NULL restores exact baseline pixels. */
+    em_scene_player_set_face_fx(&player, NULL);
+    memset(fb_fx, 0, sizeof(fb_fx));
+    assert(em_scene_player_commit(&player) == ESP_OK);
+    assert(em_canvas_begin_frame(canvas, fb_fx, 128) == ESP_OK);
+    assert(em_scene_player_draw(&player, canvas) == ESP_OK);
+    em_canvas_end_frame(canvas);
+    assert(memcmp(fb_base, fb_fx, sizeof(fb_base)) == 0);
+
+    em_scene_player_deinit(&player);
+    em_canvas_destroy(canvas);
+}
+
 int main(void)
 {
     test_validation_and_cycles();
@@ -2119,6 +2209,7 @@ int main(void)
     test_scene_player_init_config_and_bilinear();
     test_detached_prop_across_view_switch();
     test_flip_x_spring_impulse_and_turn_yaw_continuity();
+    test_portrait_face_fx_api();
     puts("emote_scene_player_tests: PASS");
     return 0;
 }

@@ -124,6 +124,66 @@ float ClipSeconds(const std::string& action, uint32_t duration_ms) {
     return duration_ms * 0.001f * loops;
 }
 
+float SyntheticExpressionDuration(std::string_view id) {
+    if (id == "sparkle") return 2.0f;
+    if (id == "angry") return 1.8f;
+    if (id == "cry") return 2.2f;
+    return 0.0f;
+}
+
+float SmoothEnvelope(float elapsed_s, float duration_s, float fade_in = 0.22f, float fade_out = 0.30f) {
+    if (duration_s <= 0.0f) return 0.0f;
+    const float a = std::clamp(elapsed_s / std::max(0.05f, fade_in), 0.0f, 1.0f);
+    const float b = std::clamp((duration_s - elapsed_s) / std::max(0.05f, fade_out), 0.0f, 1.0f);
+    return std::min(a, b);
+}
+
+void ApplyPortraitExpressionFx(em_scene_player_t* player, std::string_view action_id, float elapsed_s) {
+    if (!player || !player->asset) return;
+    em_scene_face_fx_t fx{};
+    auto drive = [&](const char* name, float value, float weight = 1.0f) {
+        const int ch = em_scene_player_find_channel(player->asset, name);
+        if (ch >= 0) em_scene_player_set_channel_override(player, ch, value, weight);
+    };
+    const bool has_native_clip = em_scene_player_find_clip(player->asset, std::string(action_id).c_str()) >= 0;
+    if (!has_native_clip && action_id == "sparkle") {
+        const float dur = SyntheticExpressionDuration(action_id);
+        const float env = SmoothEnvelope(elapsed_s, dur, 0.18f, 0.32f);
+        const float twinkle = 0.84f + 0.16f * std::sin(elapsed_s * 14.0f);
+        fx.sparkle = env * twinkle;
+        fx.mouth_cat = env * 0.90f;
+        drive("eye_open", 1.0f, env);
+        drive("blush", 0.45f * env, env);
+        drive("head_y", -4.2f * env * (0.5f + 0.5f * std::sin(elapsed_s * 7.0f)), env);
+        drive("roll", 0.055f * env * std::sin(elapsed_s * 4.5f), env);
+    } else if (!has_native_clip && action_id == "angry") {
+        const float dur = SyntheticExpressionDuration(action_id);
+        const float env = SmoothEnvelope(elapsed_s, dur, 0.16f, 0.28f);
+        fx.anger = env;
+        drive("eye_open", 1.0f, env);
+        drive("mouth_smile", -0.88f * env, env);
+        drive("blush", 0.42f * env, env);
+        drive("head_y", 3.2f * env, env);
+        drive("roll", 0.055f * env * std::sin(elapsed_s * 18.0f), env);
+    } else if (!has_native_clip && action_id == "cry") {
+        const float dur = SyntheticExpressionDuration(action_id);
+        const float env = SmoothEnvelope(elapsed_s, dur, 0.22f, 0.32f);
+        fx.tears = env;
+        fx.mouth_wave = env * 0.95f;
+        drive("eye_open", 1.0f, env);
+        drive("blush", 0.38f * env, env);
+        drive("head_y", env * (4.5f + 1.4f * std::sin(elapsed_s * 9.0f)), env);
+        drive("roll", -0.055f * env * std::cos(elapsed_s * 4.5f), env);
+    } else if (action_id == "sad" && em_scene_player_find_channel(player->asset, "fx_tears") < 0) {
+        fx.tears = 0.85f * SmoothEnvelope(elapsed_s, 2.4f, 0.30f, 0.40f);
+    } else if (action_id == "shy" && em_scene_player_find_channel(player->asset, "mouth_wave") < 0) {
+        const float env = SmoothEnvelope(elapsed_s, 2.2f, 0.30f, 0.35f);
+        fx.mouth_wave = 0.82f * env;
+        drive("mouth_open", 0.0f, env);
+    }
+    em_scene_player_set_face_fx(player, &fx);
+}
+
 void ConfigureOutputPin(gpio_num_t pin, int level, gpio_mode_t mode = GPIO_MODE_OUTPUT) {
     gpio_config_t cfg{};
     cfg.pin_bit_mask = BIT64(pin);
@@ -991,6 +1051,7 @@ void RosterApp::SetParallax(bool enabled) {
         imu_active_ = false;
     }
     em_scene_player_clear_channel_overrides(scene_player_.get());
+    em_scene_player_set_face_fx(scene_player_.get(), nullptr);
     parallax_ = enabled;
     UpdateHudText(true);
 }
@@ -1897,19 +1958,25 @@ bool RosterApp::LoadModel(size_t index, bool preserve_action) {
         actions_.push_back({ActionKind::kCarryLook, "carry-look", "手办巡游"});
     }
 
-    auto opening_end = actions_.begin();
+    size_t opening_count = 0;
     for (const OpeningAction& opening : m.opening_actions) {
-        const auto action = std::find_if(opening_end, actions_.end(), [&](const ActionItem& item) {
+        auto action = std::find_if(actions_.begin() + opening_count, actions_.end(), [&](const ActionItem& item) {
             return item.id == opening.id;
         });
+        if (action == actions_.end() && SyntheticExpressionDuration(opening.id) > 0.0f &&
+            asset && asset->face != nullptr) {
+            const char* label = !opening.label.empty() ? opening.label.c_str() : RosterActionLabel(opening.id);
+            actions_.push_back({ActionKind::kFront, opening.id, label});
+            action = actions_.end() - 1;
+        }
         if (action == actions_.end()) {
             ESP_LOGW(kTag, "Opening action %s unavailable for %s", opening.id.c_str(),
                      m.display_name.c_str());
             continue;
         }
         if (!opening.label.empty()) action->label = opening.label;
-        std::rotate(opening_end, action, action + 1);
-        ++opening_end;
+        std::rotate(actions_.begin() + opening_count, action, action + 1);
+        ++opening_count;
     }
 
     const bool same_choreography = prev_action_kind != ActionKind::kCarryLook ||
@@ -1964,6 +2031,7 @@ void RosterApp::StartAction(size_t action_index) {
     em_scene_player_set_profile_expression(scene_player_.get(), EM_SCENE_PROFILE_SMILE, false);
     stage_turn_.Reset();
     em_scene_player_clear_channel_overrides(scene_player_.get());
+    em_scene_player_set_face_fx(scene_player_.get(), nullptr);
     step_lift_ = StepLift::kDefault;
     current_action_ = requested_action;
     action_start_us_ = esp_timer_get_time();
@@ -1974,7 +2042,10 @@ void RosterApp::StartAction(size_t action_index) {
 
     if (act.kind == ActionKind::kFront || act.kind == ActionKind::kDetachedProp) {
         ApplyNativeSceneView(kCenterX);
-        const int clip_idx = em_scene_player_find_clip(scene_player_->asset, act.id.c_str());
+        int clip_idx = em_scene_player_find_clip(scene_player_->asset, act.id.c_str());
+        if (clip_idx < 0 && SyntheticExpressionDuration(act.id) > 0.0f) {
+            clip_idx = em_scene_player_find_clip(scene_player_->asset, NeutralClipId());
+        }
         if (clip_idx >= 0) {
             const uint32_t fade_ms = act.kind == ActionKind::kFront ? 140U : 0U;
             (void)em_scene_player_set_layer_clip(scene_player_.get(), 0, static_cast<int16_t>(clip_idx), fade_ms);
@@ -2028,7 +2099,8 @@ bool RosterApp::FinishedNativeAction(const ActionItem& action, float elapsed_s,
     }
     const int clip_idx = em_scene_player_find_clip(scene_player_->asset, action.id.c_str());
     if (clip_idx < 0) {
-        return elapsed_s >= fallback_s;
+        const float synth_dur = SyntheticExpressionDuration(action.id);
+        return elapsed_s >= (synth_dur > 0.0f ? synth_dur : fallback_s);
     }
     const em_action_clip_t& clip = scene_player_->asset->actions->clips[clip_idx];
     if (clip.duration_ms == 0U) {
@@ -2125,6 +2197,7 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
 
     switch (act.kind) {
         case ActionKind::kFront: {
+            ApplyPortraitExpressionFx(scene_player_.get(), act.id, elapsed_s);
             (void)em_scene_player_advance(scene_player_.get(), dt_s);
             (void)em_scene_player_commit(scene_player_.get());
             if (em_canvas_begin_frame(scene_canvas_, render_fb_, kWidth) == ESP_OK) {
@@ -2361,6 +2434,8 @@ float RosterApp::CurrentActionProgress(int64_t now_us) const {
                 const int ci = em_scene_player_find_clip(scene_player_->asset, act.id.c_str());
                 if (ci >= 0 && scene_player_->asset->actions->clips[ci].duration_ms > 0U) {
                     dur_s = ClipSeconds(act.id, scene_player_->asset->actions->clips[ci].duration_ms);
+                } else if (const float synth_dur = SyntheticExpressionDuration(act.id); synth_dur > 0.0f) {
+                    dur_s = synth_dur;
                 }
             }
             if (act.kind == ActionKind::kDetachedProp && prop_scene_) {

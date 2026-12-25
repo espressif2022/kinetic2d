@@ -46,7 +46,7 @@ for p in (str(HERE), str(TOOLS)):
 from compile_scene import compile_scene_ems1
 from portrait_art import add_drawables, limit_portrait_mouth, portrait_mouth_gain, skin_patch
 
-VERSION = 6
+VERSION = 7
 STAGE_SIZE = 480
 MAX_IMAGE_DIM = 4096
 MAX_IMAGE_PIXELS = 16_777_216
@@ -55,8 +55,8 @@ FRAME_BIN = Path(os.environ.get('QUICK_FACE_FRAME_BIN', str(HERE / 'build' / 'ri
 VALID_ID = re.compile(r'^[0-9a-f]{12}$')
 
 PUBLIC_CLIPS = (
-    'idle', 'speak', 'listen', 'wave', 'happy', 'shy',
-    'think', 'surprise', 'sad', 'nod', 'shake', 'sleepy',
+    'idle', 'speak', 'listen', 'wave', 'happy', 'wink', 'sparkle', 'shy',
+    'think', 'surprise', 'angry', 'sad', 'cry', 'nod', 'shake', 'sleepy',
 )
 
 _WRITE_LOCK = threading.Lock()
@@ -706,7 +706,7 @@ def _standard_actions() -> list[dict]:
                 _tr('mouth_smile', [[0, 0.15], [2600, 0.15]], 'linear'),
             ],
         },
-        # 3: wave — friendly greeting bounce
+        # 3: wave — friendly greeting bounce with playful ':3' cat smile + subtle sparkle
         {
             'id': 'wave',
             'duration_ms': 1600,
@@ -714,11 +714,11 @@ def _standard_actions() -> list[dict]:
             'tracks': [
                 _tr('eye_open', [[0, 1.0], [1600, 1.0]], 'hold'),
                 _tr('roll', [[0, 0.0], [300, -0.075], [700, 0.068], [1100, -0.05], [1600, 0.0]], 'smooth'),
+                _tr('body_lean', [[0, 0.0], [300, -0.03], [700, 0.028], [1100, -0.02], [1600, 0.0]], 'smooth'),
                 _tr('head_y', [[0, 0.0], [350, -4.0], [800, -1.0], [1200, -3.2], [1600, 0.0]], 'smooth'),
-                _tr('eye_smile', [[0, 0.0], [200, 0.9], [1200, 0.9], [1600, 0.0]], 'linear'),
-                _tr('mouth_smile', [[0, 0.0], [250, 0.75], [1300, 0.75], [1600, 0.0]], 'linear'),
-                _tr('mouth_open', [[0, 0.0], [250, 0.12], [1300, 0.10], [1600, 0.0]], 'linear'),
-                _tr('blush', [[0, 0.0], [300, 0.55], [1200, 0.55], [1600, 0.0]], 'linear'),
+                _tr('mouth_cat', [[0, 0.0], [220, 0.85], [1300, 0.85], [1600, 0.0]], 'linear'),
+                _tr('fx_sparkle', [[0, 0.0], [260, 0.48], [1250, 0.48], [1600, 0.0]], 'linear'),
+                _tr('blush', [[0, 0.0], [300, 0.48], [1200, 0.48], [1600, 0.0]], 'linear'),
             ],
         },
         # 4: happy — cheerful ^ ^ eyes + blush + bounce
@@ -734,36 +734,70 @@ def _standard_actions() -> list[dict]:
                 _tr('blush', [[0, 0.0], [250, 0.78], [1450, 0.78], [1800, 0.0]], 'linear'),
                 _tr('head_y', [[0, 0.0], [300, -4.5], [650, -0.8], [1000, -4.0], [1400, -0.8], [1800, 0.0]], 'smooth'),
                 _tr('roll', [[0, 0.0], [450, 0.06], [1100, -0.06], [1800, 0.0]], 'smooth'),
+                _tr('body_lean', [[0, 0.0], [450, 0.025], [1100, -0.025], [1800, 0.0]], 'smooth'),
             ],
         },
-        # 5: shy — bashful blush & head tilt
+        # 5: wink — cheeky single-eye wink + ':3' cat mouth + open-eye glint
+        {
+            'id': 'wink',
+            'duration_ms': 1800,
+            'loop': False,
+            'tracks': [
+                _tr('eye_open', [[0, 1.0], [1800, 1.0]], 'hold'),
+                _tr('wink_r', [[0, 0.0], [180, 1.0], [1350, 1.0], [1800, 0.0]], 'linear'),
+                _tr('fx_sparkle', [[0, 0.0], [220, 0.62], [1300, 0.62], [1800, 0.0]], 'linear'),
+                _tr('mouth_cat', [[0, 0.0], [200, 0.92], [1400, 0.92], [1800, 0.0]], 'linear'),
+                _tr('blush', [[0, 0.0], [250, 0.58], [1350, 0.58], [1800, 0.0]], 'linear'),
+                _tr('roll', [[0, 0.0], [280, -0.095], [1300, -0.08], [1800, 0.0]], 'smooth'),
+                _tr('body_lean', [[0, 0.0], [280, -0.032], [1300, -0.028], [1800, 0.0]], 'smooth'),
+                _tr('head_y', [[0, 0.0], [260, -3.5], [1300, -2.2], [1800, 0.0]], 'smooth'),
+            ],
+        },
+        # 6: sparkle — starry-eyed excitement with twinkling golden eye stars
+        {
+            'id': 'sparkle',
+            'duration_ms': 2000,
+            'loop': False,
+            'tracks': [
+                _tr('eye_open', [[0, 1.0], [2000, 1.0]], 'hold'),
+                _tr('fx_sparkle', [[0, 0.0], [180, 1.0], [600, 0.82], [1000, 1.0], [1450, 0.85], [2000, 0.0]], 'smooth'),
+                _tr('mouth_smile', [[0, 0.0], [200, 0.90], [1600, 0.90], [2000, 0.0]], 'linear'),
+                _tr('mouth_open', [[0, 0.0], [240, 0.34], [1000, 0.40], [1600, 0.22], [2000, 0.0]], 'linear'),
+                _tr('blush', [[0, 0.0], [250, 0.48], [1600, 0.48], [2000, 0.0]], 'linear'),
+                _tr('head_y', [[0, 0.0], [220, -5.0], [520, -1.5], [880, -4.6], [1350, -1.5], [2000, 0.0]], 'smooth'),
+                _tr('squash', [[0, 0.0], [220, -0.35], [520, 0.16], [880, -0.28], [2000, 0.0]], 'smooth'),
+                _tr('roll', [[0, 0.0], [450, 0.05], [1200, -0.05], [2000, 0.0]], 'smooth'),
+            ],
+        },
+        # 7: shy — deep bashful blush (with anime /// slashes) + wobbly '~' mouth + head droop
         {
             'id': 'shy',
             'duration_ms': 2200,
             'loop': False,
             'tracks': [
                 _tr('eye_open', [[0, 1.0], [2200, 1.0]], 'hold'),
-                _tr('blush', [[0, 0.0], [300, 1.0], [1800, 1.0], [2200, 0.0]], 'linear'),
-                _tr('eye_smile', [[0, 0.0], [350, 0.85], [1700, 0.85], [2200, 0.0]], 'linear'),
-                _tr('mouth_smile', [[0, 0.0], [350, 0.48], [1800, 0.48], [2200, 0.0]], 'linear'),
-                _tr('mouth_open', [[0, 0.0], [350, 0.08], [1800, 0.08], [2200, 0.0]], 'linear'),
-                _tr('roll', [[0, 0.0], [450, -0.08], [1600, -0.065], [2200, 0.0]], 'smooth'),
-                _tr('head_y', [[0, 0.0], [500, 4.5], [1600, 4.0], [2200, 0.0]], 'smooth'),
+                _tr('blush', [[0, 0.0], [280, 1.0], [1800, 1.0], [2200, 0.0]], 'linear'),
+                _tr('eye_smile', [[0, 0.0], [320, 0.88], [1700, 0.88], [2200, 0.0]], 'linear'),
+                _tr('mouth_wave', [[0, 0.0], [320, 0.85], [1750, 0.85], [2200, 0.0]], 'linear'),
+                _tr('roll', [[0, 0.0], [450, -0.085], [1600, -0.07], [2200, 0.0]], 'smooth'),
+                _tr('body_lean', [[0, 0.0], [450, -0.03], [1600, -0.025], [2200, 0.0]], 'smooth'),
+                _tr('head_y', [[0, 0.0], [500, 4.8], [1600, 4.2], [2200, 0.0]], 'smooth'),
             ],
         },
-        # 6: think — tilted head + slight yaw
+        # 8: think — tilted head + slight yaw + curious 'o' mouth
         {
             'id': 'think',
             'duration_ms': 2400,
             'loop': False,
             'tracks': [
                 _tr('roll', [[0, 0.0], [400, 0.085], [1800, 0.08], [2400, 0.0]], 'smooth'),
+                _tr('body_lean', [[0, 0.0], [450, 0.032], [1800, 0.028], [2400, 0.0]], 'smooth'),
                 _tr('yaw', [[0, 0.0], [450, 0.30], [1800, 0.26], [2400, 0.0]], 'smooth'),
                 _tr('head_y', [[0, 0.0], [450, -2.5], [1800, -2.0], [2400, 0.0]], 'smooth'),
                 _tr('mouth_round', [[0, 0.0], [400, 0.35], [1800, 0.30], [2400, 0.0]], 'linear'),
             ],
         },
-        # 7: surprise — startled pop + round "o" mouth
+        # 9: surprise — startled pop + round "o" mouth
         {
             'id': 'surprise',
             'duration_ms': 1400,
@@ -774,7 +808,22 @@ def _standard_actions() -> list[dict]:
                 _tr('mouth_round', [[0, 0.0], [140, 0.92], [1000, 0.78], [1400, 0.0]], 'linear'),
             ],
         },
-        # 8: sad — drooping head + downturned mouth
+        # 10: angry — red anime forehead anger mark + pouty frown + irritated micro-shake
+        {
+            'id': 'angry',
+            'duration_ms': 1800,
+            'loop': False,
+            'tracks': [
+                _tr('eye_open', [[0, 1.0], [1800, 1.0]], 'hold'),
+                _tr('fx_anger', [[0, 0.0], [160, 1.0], [1450, 1.0], [1800, 0.0]], 'linear'),
+                _tr('mouth_smile', [[0, 0.0], [160, -0.88], [1450, -0.82], [1800, 0.0]], 'linear'),
+                _tr('blush', [[0, 0.0], [200, 0.42], [1450, 0.42], [1800, 0.0]], 'linear'),
+                _tr('head_y', [[0, 0.0], [180, 3.5], [1400, 3.0], [1800, 0.0]], 'smooth'),
+                _tr('roll', [[0, 0.0], [180, -0.06], [360, 0.055], [540, -0.05], [760, 0.04], [1400, -0.035], [1800, 0.0]], 'smooth'),
+                _tr('body_lean', [[0, 0.0], [220, -0.035], [600, 0.03], [1400, -0.02], [1800, 0.0]], 'smooth'),
+            ],
+        },
+        # 11: sad — drooping head + watery eyes + downturned mouth
         {
             'id': 'sad',
             'duration_ms': 2400,
@@ -783,10 +832,25 @@ def _standard_actions() -> list[dict]:
                 _tr('head_y', [[0, 0.0], [500, 6.0], [1800, 5.5], [2400, 0.0]], 'smooth'),
                 _tr('roll', [[0, 0.0], [600, -0.07], [1800, -0.055], [2400, 0.0]], 'smooth'),
                 _tr('mouth_smile', [[0, 0.0], [350, -0.68], [1850, -0.62], [2400, 0.0]], 'linear'),
-                _tr('eye_open', [[0, 1.0], [850, 0.0], [1250, 0.0], [1500, 1.0], [2400, 1.0]], 'hold'),
+                _tr('fx_tears', [[0, 0.0], [350, 0.85], [1850, 0.85], [2400, 0.0]], 'linear'),
+                _tr('eye_open', [[0, 1.0], [1200, 0.0], [1360, 1.0], [2400, 1.0]], 'hold'),
             ],
         },
-        # 9: nod — crisp double nod
+        # 12: cry — brimming glossy tears + quivering '~' mouth + gentle sobbing tremble
+        {
+            'id': 'cry',
+            'duration_ms': 2400,
+            'loop': False,
+            'tracks': [
+                _tr('eye_open', [[0, 1.0], [2400, 1.0]], 'hold'),
+                _tr('fx_tears', [[0, 0.0], [240, 1.0], [1950, 1.0], [2400, 0.0]], 'linear'),
+                _tr('mouth_wave', [[0, 0.0], [260, 0.95], [1950, 0.95], [2400, 0.0]], 'linear'),
+                _tr('blush', [[0, 0.0], [300, 0.38], [1900, 0.38], [2400, 0.0]], 'linear'),
+                _tr('head_y', [[0, 0.0], [350, 5.5], [750, 3.2], [1150, 6.2], [1550, 3.8], [1950, 5.5], [2400, 0.0]], 'smooth'),
+                _tr('roll', [[0, 0.0], [450, -0.06], [1000, 0.04], [1550, -0.055], [2400, 0.0]], 'smooth'),
+            ],
+        },
+        # 13: nod — crisp double nod
         {
             'id': 'nod',
             'duration_ms': 1200,
@@ -797,7 +861,7 @@ def _standard_actions() -> list[dict]:
                 _tr('mouth_open', [[0, 0.0], [250, 0.08], [900, 0.08], [1200, 0.0]], 'linear'),
             ],
         },
-        # 10: shake — left-right head shake
+        # 14: shake — left-right head shake
         {
             'id': 'shake',
             'duration_ms': 1400,
@@ -807,7 +871,7 @@ def _standard_actions() -> list[dict]:
                 _tr('roll', [[0, 0.0], [250, -0.055], [650, 0.055], [1050, -0.04], [1400, 0.0]], 'smooth'),
             ],
         },
-        # 11: sleepy — slow heavy eyelids & gentle sway
+        # 15: sleepy — slow heavy eyelids, gentle sway & soft sleepy yawn
         {
             'id': 'sleepy',
             'duration_ms': 3000,
@@ -816,6 +880,7 @@ def _standard_actions() -> list[dict]:
                 _tr('eye_open', [[0, 1.0], [600, 0.0], [1900, 0.0], [2400, 1.0], [3000, 1.0]], 'hold'),
                 _tr('head_y', [[0, 0.0], [1400, 6.0], [2200, 1.5], [3000, 0.0]], 'smooth'),
                 _tr('roll', [[0, 0.0], [1500, 0.095], [3000, 0.0]], 'smooth'),
+                _tr('mouth_round', [[0, 0.0], [900, 0.45], [1700, 0.40], [2300, 0.0], [3000, 0.0]], 'smooth'),
             ],
         },
         # 12: __blink — internal leading-__ clip for closed-eye thumbnail inspection
@@ -901,10 +966,16 @@ def _write_scene_bundle(
     channel_specs = [
         {'id': 'eye_open', 'range': [0.0, 1.0], 'default': 1.0},
         {'id': 'eye_smile', 'range': [0.0, 1.0], 'default': 0.0},
+        {'id': 'wink_r', 'range': [0.0, 1.0], 'default': 0.0},
         {'id': 'mouth_open', 'range': [0.0, 1.0], 'default': 0.0},
         {'id': 'mouth_smile', 'range': [-1.0, 1.0], 'default': 0.0},
         {'id': 'mouth_round', 'range': [0.0, 1.0], 'default': 0.0},
+        {'id': 'mouth_cat', 'range': [0.0, 1.0], 'default': 0.0},
+        {'id': 'mouth_wave', 'range': [0.0, 1.0], 'default': 0.0},
         {'id': 'blush', 'range': [0.0, 1.0], 'default': 0.0},
+        {'id': 'fx_sparkle', 'range': [0.0, 1.0], 'default': 0.0},
+        {'id': 'fx_tears', 'range': [0.0, 1.0], 'default': 0.0},
+        {'id': 'fx_anger', 'range': [0.0, 1.0], 'default': 0.0},
         {'id': 'head_y', 'range': [-18.0, 18.0], 'default': 0.0},
         {'id': 'roll', 'range': [-0.35, 0.35], 'default': 0.0},
         {'id': 'yaw', 'range': [-1.0, 1.0], 'default': 0.0},

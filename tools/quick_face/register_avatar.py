@@ -34,16 +34,20 @@ XIAOZHI_ASSET_BUDGET = 0x970000 - (1310 * 1024)     # ~8.16 MiB usable for asset
 
 DEFAULT_PORTRAIT_ACTIONS = [
     {'id': 'speak', 'label': '说话讲解'},
-    {'id': 'listen', 'label': '专注倾听'},
-    {'id': 'wave', 'label': '打招呼'},
     {'id': 'happy', 'label': '开心笑'},
+    {'id': 'wink', 'label': '俏皮眨眼'},
+    {'id': 'sparkle', 'label': '星星眼'},
     {'id': 'shy', 'label': '害羞脸红'},
-    {'id': 'think', 'label': '歪头思考'},
     {'id': 'surprise', 'label': '惊讶'},
-    {'id': 'sad', 'label': '委屈难过'},
+    {'id': 'angry', 'label': '生气鼓脸'},
+    {'id': 'cry', 'label': '委屈掉泪'},
+    {'id': 'sad', 'label': '泪眼难过'},
+    {'id': 'think', 'label': '歪头思考'},
+    {'id': 'wave', 'label': '打招呼'},
+    {'id': 'listen', 'label': '专注倾听'},
     {'id': 'nod', 'label': '点头'},
     {'id': 'shake', 'label': '摇头'},
-    {'id': 'sleepy', 'label': '犯困'},
+    {'id': 'sleepy', 'label': '犯困打盹'},
 ]
 
 

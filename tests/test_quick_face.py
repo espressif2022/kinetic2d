@@ -126,9 +126,12 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
                 # 2. press_react defaults to 0 and pointer_radius == 180.
                 ch_by_id = {c['id']: c for c in scene['channels']}
                 self.assertEqual(ch_by_id['press_react']['default'], 0.0)
-                for req_ch in ('eye_open', 'eye_smile', 'mouth_open', 'mouth_smile',
-                               'mouth_round', 'blush', 'head_y', 'roll', 'yaw', 'squash'):
+                for req_ch in ('eye_open', 'eye_smile', 'wink_r', 'mouth_open', 'mouth_smile',
+                               'mouth_round', 'mouth_cat', 'mouth_wave', 'blush',
+                               'fx_sparkle', 'fx_tears', 'fx_anger', 'head_y', 'roll', 'yaw', 'squash'):
                     self.assertIn(req_ch, ch_by_id)
+                for expr_clip in ('wink', 'sparkle', 'angry', 'cry'):
+                    self.assertIn(expr_clip, clips_by_id)
                 self.assertEqual(scene['portrait_mouth']['pointer_radius'], 180)
                 self.assertEqual(scene['portrait_mouth']['tilt_look_gain'], 0.85)
                 self.assertEqual(scene['portrait_mouth']['torso'], 'portrait_torso')
@@ -265,11 +268,19 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
             self.image.save(src, 'PNG')
             quick_face.compile_portrait_cli(src, out, anchors=self.anchors)
 
-            # Single-frame PNG render
+            # Single-frame PNG render — verify talk + rich expressions render distinct frames
             png_idle = quick_face.render_ems1_frame(out, clip='idle', ms=0, talk=0.0)
             png_talk = quick_face.render_ems1_frame(out, clip='speak', ms=120, talk=0.95)
             self.assertTrue(png_idle.startswith(b'\x89PNG'))
             self.assertNotEqual(png_idle, png_talk)
+            expr_pngs = {
+                name: quick_face.render_ems1_frame(out, clip=name, ms=700, talk=0.0)
+                for name in ('wink', 'sparkle', 'angry', 'cry')
+            }
+            for name, png in expr_pngs.items():
+                self.assertTrue(png.startswith(b'\x89PNG'), name)
+                self.assertNotEqual(png, png_idle, f'{name} rendered identical to idle')
+            self.assertEqual(len(set(expr_pngs.values())), 4)
 
             # Live stdin/stdout streaming mode
             with subprocess.Popen(

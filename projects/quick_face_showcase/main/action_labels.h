@@ -9,8 +9,9 @@ inline const char* RosterActionLabel(std::string_view id) {
     };
     static constexpr Entry kLabels[] = {
         {"idle", "待机"}, {"speak", "说话"}, {"listen", "倾听"}, {"wave", "挥手"},
-        {"happy", "开心"}, {"shy", "害羞"}, {"think", "思考"}, {"surprise", "惊讶"},
-        {"sad", "难过"}, {"nod", "点头"}, {"shake", "摇头"}, {"sleepy", "犯困"},
+        {"happy", "开心"}, {"wink", "眨眼"}, {"sparkle", "星星眼"}, {"shy", "害羞"},
+        {"think", "思考"}, {"surprise", "惊讶"}, {"angry", "生气"}, {"sad", "难过"},
+        {"cry", "委屈"}, {"nod", "点头"}, {"shake", "摇头"}, {"sleepy", "犯困"},
     };
     for (const auto& entry : kLabels) {
         if (entry.id == id) return entry.label;

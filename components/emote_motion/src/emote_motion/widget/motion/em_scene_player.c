@@ -171,13 +171,13 @@ static void face_eval_signals(const em_scene_player_t *player, em_scene_face_sig
                              talk_fallback, 0.0f, 1.0f);
     out->mouth_smile = clampf(face_ch_val(player, f->ch_mouth_smile, 0.0f) +
                               (player->pointer_active ? 0.45f * press_react : 0.0f), -1.0f, 1.0f);
-    out->mouth_cat = clampf(face_ch_val(player, player->ch_mouth_cat, 0.0f), 0.0f, 1.0f);
-    out->mouth_wave = clampf(face_ch_val(player, player->ch_mouth_wave, 0.0f), 0.0f, 1.0f);
+    out->mouth_cat = clampf(fmaxf(face_ch_val(player, player->ch_mouth_cat, 0.0f), player->face_fx.mouth_cat), 0.0f, 1.0f);
+    out->mouth_wave = clampf(fmaxf(face_ch_val(player, player->ch_mouth_wave, 0.0f), player->face_fx.mouth_wave), 0.0f, 1.0f);
     out->mouth_round = clampf(face_ch_val(player, player->ch_mouth_round, 0.0f), 0.0f, 1.0f);
     out->blush = clampf(face_ch_val(player, f->ch_blush, 0.0f), 0.0f, 1.0f);
-    out->fx_tears = clampf(face_ch_val(player, player->ch_fx_tears, 0.0f), 0.0f, 1.0f);
-    out->fx_sparkle = clampf(face_ch_val(player, player->ch_fx_sparkle, 0.0f), 0.0f, 1.0f);
-    out->fx_anger = clampf(face_ch_val(player, player->ch_fx_anger, 0.0f), 0.0f, 1.0f);
+    out->fx_tears = clampf(fmaxf(face_ch_val(player, player->ch_fx_tears, 0.0f), player->face_fx.tears), 0.0f, 1.0f);
+    out->fx_sparkle = clampf(fmaxf(face_ch_val(player, player->ch_fx_sparkle, 0.0f), player->face_fx.sparkle), 0.0f, 1.0f);
+    out->fx_anger = clampf(fmaxf(face_ch_val(player, player->ch_fx_anger, 0.0f), player->face_fx.anger), 0.0f, 1.0f);
 }
 
 static void player_view_mapping(const em_scene_player_t *player, float *out_ox, float *out_oy, float *out_scale)
@@ -1683,6 +1683,10 @@ esp_err_t em_scene_player_init_with_config(em_scene_player_t *player,
             if (!fc->baked_mouth && node->part_idx >= 0 && asset->parts[node->part_idx].opacity &&
                 strcmp(node->id, "mouth_rest") == 0) {
                 player->mouth_rest_part = (uint16_t)node->part_idx + 1U;
+            } else if (node->part_idx >= 0 && strcmp(node->id, "happy_blink_l") == 0) {
+                player->wink_parts[0] = (uint16_t)node->part_idx + 1U;
+            } else if (node->part_idx >= 0 && strcmp(node->id, "happy_blink_r") == 0) {
+                player->wink_parts[1] = (uint16_t)node->part_idx + 1U;
             } else if (fc->baked_mouth && strcmp(node->id, "mouth_inside") == 0) {
                 player->mouth_inside_node = ni + 1U;
             } else if (fc->baked_mouth && strcmp(node->id, "mouth_lower") == 0) {
@@ -1791,6 +1795,7 @@ esp_err_t em_scene_player_prepare_view(em_scene_player_t *next,
         return err;
     }
 
+    next->face_fx = current->face_fx;
     if (actions_compatible(asset->actions, current->asset->actions)) {
         next->action_rt = current->action_rt;
         next->time_s = current->time_s;
@@ -1992,6 +1997,22 @@ void em_scene_player_set_tilt(em_scene_player_t *player, float tilt_x)
         return;
     }
     player->tilt_x = isfinite(tilt_x) ? tilt_x : 0.0f;
+}
+
+void em_scene_player_set_face_fx(em_scene_player_t *player, const em_scene_face_fx_t *fx)
+{
+    if (!player) {
+        return;
+    }
+    if (!fx) {
+        memset(&player->face_fx, 0, sizeof(player->face_fx));
+        return;
+    }
+    player->face_fx.sparkle = isfinite(fx->sparkle) ? clampf(fx->sparkle, 0.0f, 1.0f) : 0.0f;
+    player->face_fx.tears = isfinite(fx->tears) ? clampf(fx->tears, 0.0f, 1.0f) : 0.0f;
+    player->face_fx.anger = isfinite(fx->anger) ? clampf(fx->anger, 0.0f, 1.0f) : 0.0f;
+    player->face_fx.mouth_cat = isfinite(fx->mouth_cat) ? clampf(fx->mouth_cat, 0.0f, 1.0f) : 0.0f;
+    player->face_fx.mouth_wave = isfinite(fx->mouth_wave) ? clampf(fx->mouth_wave, 0.0f, 1.0f) : 0.0f;
 }
 
 void em_scene_player_set_talk_level(em_scene_player_t *player, float level)
@@ -2636,6 +2657,14 @@ static esp_err_t commit_geometry(em_scene_player_t *player)
             player->part_visible[player->mouth_rest_part - 1U] = face_sig.mouth_open < 0.04f &&
                 face_sig.mouth_smile >= 0.0f && face_sig.mouth_round <= 0.05f &&
                 face_sig.mouth_cat <= 0.02f && face_sig.mouth_wave <= 0.02f;
+        }
+        {
+            const float happy_th = fc->eye_happy_threshold > 0.0f ? fc->eye_happy_threshold : 0.45f;
+            for (unsigned s = 0; s < 2U; ++s) {
+                if (player->wink_parts[s] && face_sig.happys[s] >= happy_th) {
+                    player->part_visible[player->wink_parts[s] - 1U] = 1U;
+                }
+            }
         }
         if (player->mouth_lower_node) {
             player->nodes[player->mouth_lower_node - 1U].ty = face_sig.mouth_open * player->mouth_travel;
@@ -3368,15 +3397,20 @@ static void draw_face_overlay(em_scene_player_t *player, struct em_canvas *canva
         }
     }
 
-    if (sig.fx_sparkle > 0.02f) {
+    const float fx_open_th = fc->eye_open_threshold > 0.0f ? fc->eye_open_threshold : 0.45f;
+    const float fx_happy_th = fc->eye_happy_threshold > 0.0f ? fc->eye_happy_threshold : 0.45f;
+
+    if (sig.fx_sparkle > 0.02f && ew > 0.5f) {
         uint8_t halo_a = (uint8_t)lroundf(165.0f * sig.fx_sparkle);
         uint8_t core_a = (uint8_t)lroundf(245.0f * sig.fx_sparkle);
         uint16_t halo_col = em_vg_rgb(255, 240, 170);
         float outer_r = ew * 0.34f * (0.65f + 0.35f * sig.fx_sparkle);
         for (int s = 0; s < 2; s++) {
-            if (fc->eyes[s].eye_node_idx < 0 ||
-                sig.opens[s] <= fc->eye_open_threshold ||
-                sig.happys[s] >= fc->eye_happy_threshold) {
+            const bool has_eye_pos = (fc->eyes[s].eye_node_idx >= 0) ||
+                                     (fc->eyes[s].center.x > 0.5f || fc->eyes[s].center.y > 0.5f);
+            if (!has_eye_pos ||
+                sig.opens[s] <= fx_open_th ||
+                sig.happys[s] >= fx_happy_th) {
                 continue;
             }
             float px = fc->eyes[s].center.x + sig.gaze_x * fc->gaze_x_px;
@@ -3392,7 +3426,7 @@ static void draw_face_overlay(em_scene_player_t *player, struct em_canvas *canva
         }
     }
 
-    if (sig.fx_tears > 0.02f) {
+    if (sig.fx_tears > 0.02f && ew > 0.5f) {
         uint8_t pool_a = (uint8_t)lroundf(155.0f * sig.fx_tears);
         uint8_t rim_a = (uint8_t)lroundf(210.0f * sig.fx_tears);
         uint8_t drop_a = (uint8_t)lroundf(185.0f * sig.fx_tears);
@@ -3400,9 +3434,11 @@ static void draw_face_overlay(em_scene_player_t *player, struct em_canvas *canva
         uint16_t pool_col = em_vg_rgb(190, 234, 255);
         uint16_t drop_col = em_vg_rgb(156, 218, 255);
         for (int s = 0; s < 2; s++) {
-            if (fc->eyes[s].eye_node_idx < 0 ||
-                sig.opens[s] <= fc->eye_open_threshold ||
-                sig.happys[s] >= fc->eye_happy_threshold) {
+            const bool has_eye_pos = (fc->eyes[s].eye_node_idx >= 0) ||
+                                     (fc->eyes[s].center.x > 0.5f || fc->eyes[s].center.y > 0.5f);
+            if (!has_eye_pos ||
+                sig.opens[s] <= fx_open_th ||
+                sig.happys[s] >= fx_happy_th) {
                 continue;
             }
             float ex = fc->eyes[s].center.x;
@@ -3763,8 +3799,8 @@ static esp_err_t draw_pose(em_scene_player_t *player, struct em_canvas *canvas)
         draw_face_overlay(player, canvas);
     }
     if (a->face) {
-        float fx_anger = clampf(face_ch_val(player, player->ch_fx_anger, 0.0f), 0.0f, 1.0f);
-        if (fx_anger > 0.02f && em_canvas_sync_vector_priv(canvas) == ESP_OK) {
+        float fx_anger = clampf(fmaxf(face_ch_val(player, player->ch_fx_anger, 0.0f), player->face_fx.anger), 0.0f, 1.0f);
+        if (fx_anger > 0.02f && a->face->eye_half_w > 0.5f && em_canvas_sync_vector_priv(canvas) == ESP_OK) {
             const em_scene_face_t *fc = a->face;
             em_scene_face_signals_t sig;
             face_eval_signals(player, &sig);
@@ -3782,7 +3818,7 @@ static esp_err_t draw_pose(em_scene_player_t *player, struct em_canvas *canvas)
             float ew = fc->eye_half_w;
             float ax = fc->mouth.x + ew * 3.10f;
             float ay = fc->mouth.y - ew * 4.00f;
-            if (fc->eyes[1].eye_node_idx >= 0) {
+            if (fc->eyes[1].eye_node_idx >= 0 || fc->eyes[1].center.x > 0.5f) {
                 ax = fc->eyes[1].center.x + ew * 1.35f;
                 ay = fc->eyes[1].center.y - ew * 2.05f;
             }
