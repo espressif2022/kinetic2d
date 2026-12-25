@@ -65,7 +65,19 @@ jobs:
           cmake -S tools/quick_face -B tools/quick_face/build -DEMOTE_MOTION_SANITIZE=ON
           cmake --build tools/quick_face/build -j"$(nproc)"
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
-            python3 -m unittest discover -s tests -p 'test_quick_face.py' -v
+            python3 -m unittest discover -s tests -p 'test_quick_face*.py' -v
 
       - name: Validate Quick Face Showcase portraits
         run: python3 tools/avatar_ems1_gate.py --mode portrait projects/quick_face_showcase/assets/*.ems1
+
+      - name: Build Lihe and render portrait regression frames
+        run: |
+          python3 examples/quick-face-bust/build.py
+          python3 tools/quick_face/review_portrait.py \
+            examples/quick-face-bust/build/front.ems1 \
+            projects/quick_face_showcase/assets/*.ems1 -o build/portrait-review
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portrait-review
+          path: build/portrait-review/
+          if-no-files-found: error

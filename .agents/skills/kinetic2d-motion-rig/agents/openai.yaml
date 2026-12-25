@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kinetic2D Motion Rig"
+  short_description: "编译和核对分层 SVG 多视角角色、动作轨道及原生 EMS1 场景"
+  default_prompt: "使用 $kinetic2d-motion-rig 编译这个 SVG 场景并验证每个视角。"

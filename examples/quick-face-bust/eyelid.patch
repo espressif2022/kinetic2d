@@ -1,0 +1,55 @@
+--- portrait_art.py
++++ portrait_art.py
+@@ -129,11 +129,11 @@
+     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+     nx = (xx - (w - 1) * 0.5) / max(1.0, w * 0.5)
+     ny = (yy - (h - 1) * 0.5) / max(1.0, h * 0.5)
+-    rad = np.sqrt(nx * nx + ny * ny)
+-    alpha = np.clip((1.08 - rad) / 0.28, 0.0, 1.0)
++    rad = (nx**2 + ny**2)**0.5
++    alpha = np.clip((1.08 - rad) / 0.26, 0.0, 1.0)
+
+     # Mild vertical shading gradient (slightly warmer/darker toward the lower lid).
+-    grad = 1.0 - 0.04 * np.clip(ny, -1.0, 1.0)
++    grad = 1.0 - 0.02 * np.clip(ny, -1.0, 1.0)
+     rgb = np.clip(skin_rgb[None, None, :] * grad[:, :, None], 0, 255).astype(np.uint8)
+
+     patch = np.zeros((h, w, 4), dtype=np.uint8)
+@@ -146,7 +146,7 @@
+         crop = arr[y0:y1 + 1, x0:x1 + 1]
+         crop_luma = crop[:, :, :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114])
+         dark = (crop[:, :, 3] >= 128) & (crop_luma < skin_luma - 22.0)
+-        hair = _top_connected_mask(dark)
++        hair = _top_connected_mask(dark) & (ny < (-0.83 + 0.36 * nx**2))
+         # Do not let hair mask swallow the entire eye; only protect when <= 55% of box.
+         if 0 < int(hair.sum()) <= int(0.55 * h * w):
+             patch[hair, 3] = 0
+@@ -158,7 +158,7 @@
+         lash_val = max(24, min(72, int(skin_luma * 0.26)))
+         lash_col = (lash_val, int(lash_val * 0.84), int(lash_val * 0.80), 235)
+         stroke = max(2, min(4, round(h * 0.14)))
+-        mx0, mx1 = max(1, int(w * 0.14)), min(w - 2, int(w * 0.86))
++        mx0, mx1 = max(1, int(w * 0.17)), min(w - 2, int(w * 0.83))
+         if smile:
+             # Upward cheerful arc (^ ^)
+             cy = h * 0.62
+@@ -172,8 +172,8 @@
+             ]
+         else:
+             # Gentle downward closed-lid curve
+-            cy = h * 0.56
+-            dip = max(1.5, h * 0.18)
++            cy = h * 0.50
++            dip = max(1.5, h * 0.13)
+             pts = [
+                 (
+                     mx0 + (mx1 - mx0) * t,
+@@ -189,7 +189,7 @@
+             crop = arr[y0:y1 + 1, x0:x1 + 1]
+             crop_luma = crop[:, :, :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114])
+             dark = (crop[:, :, 3] >= 128) & (crop_luma < skin_luma - 22.0)
+-            hair = _top_connected_mask(dark)
++            hair = _top_connected_mask(dark) & (ny < (-0.83 + 0.36 * nx**2))
+             if 0 < int(hair.sum()) <= int(0.55 * h * w):
+                 arr_out[hair, 3] = 0
+             img = Image.fromarray(arr_out, 'RGBA')

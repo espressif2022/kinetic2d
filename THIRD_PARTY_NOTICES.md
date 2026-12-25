@@ -26,3 +26,4 @@
 
 - **`examples/host-avatar-scene/`**（`tidewatch`、`clayfox`）：仓库原创极简 SVG 示例。
 - **`projects/roster_showcase/assets/mochi_inspector_native.ems1`**：仓库原创程序化生成角色示例。
+- **`examples/quick-face-bust/lihe.png`、`projects/quick_face_showcase/assets/bust*.ems1`**：本项目使用图像生成工具制作的原创胸像，经过人工五官校准。首页动图由其中三个场景包在主机上渲染。

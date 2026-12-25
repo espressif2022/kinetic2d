@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kinetic2D Quick Face"
+  short_description: "用单张头像制作 EMS1 胸像，校准眼嘴并检查实帧和轮播效果"
+  default_prompt: "使用 $kinetic2d-quick-face 把这张头像做成 EMS1，检查眨眼和口型，先给我看预览。"

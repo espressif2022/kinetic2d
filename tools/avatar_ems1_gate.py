@@ -29,7 +29,10 @@ import numpy as np
 
 TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
-CACHE_DIR = Path(tempfile.gettempdir()) / f'kinetic2d_ems1_gate_{os.getuid()}'
+# Each CMake tree records absolute source paths. Never link a different
+# checkout's static library against this checkout's player headers.
+_CHECKOUT = hashlib.sha256(os.fsencode(ROOT)).hexdigest()[:16]
+CACHE_DIR = Path(tempfile.gettempdir()) / f'kinetic2d_ems1_gate_{os.getuid()}_{_CHECKOUT}'
 
 GATE_C_SOURCE = r"""
 #include <math.h>
