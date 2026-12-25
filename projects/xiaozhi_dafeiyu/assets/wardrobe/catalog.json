@@ -1,0 +1,128 @@
+{
+  "schema": "motion.wardrobe-catalog/1",
+  "avatars": [
+    {
+      "avatar_id": "lili",
+      "default_name": "白衫牛仔裙",
+      "scene_file": "lili_native.ems1",
+      "scene_skin": "00",
+      "outfits": [
+        {
+          "id": "01",
+          "name": "红帽针织裙",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "01",
+          "background": {
+            "top": "#FFF5F3",
+            "bottom": "#E5BEB6"
+          }
+        },
+        {
+          "id": "02",
+          "name": "雾紫西装",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "02",
+          "background": {
+            "top": "#F7F3FC",
+            "bottom": "#C9BEDE"
+          }
+        },
+        {
+          "id": "03",
+          "name": "薄荷网球装",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "03",
+          "background": {
+            "top": "#F1FBF7",
+            "bottom": "#B8DDD0"
+          }
+        },
+        {
+          "id": "05",
+          "name": "花卉对襟裙",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "05",
+          "background": {
+            "top": "#F4F8F2",
+            "bottom": "#C7D6BE"
+          }
+        },
+        {
+          "id": "06",
+          "name": "草帽野餐裙",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "06",
+          "background": {
+            "top": "#FFFBE9",
+            "bottom": "#EDD7A1"
+          }
+        },
+        {
+          "id": "07",
+          "name": "橘衣徒步装",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "07",
+          "background": {
+            "top": "#F2F7FC",
+            "bottom": "#C6D6C3"
+          }
+        },
+        {
+          "id": "08",
+          "name": "海蓝条纹装",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "08",
+          "background": {
+            "top": "#EDF7FF",
+            "bottom": "#A8CDE8"
+          }
+        },
+        {
+          "id": "09",
+          "name": "酒红围巾风衣",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "09",
+          "background": {
+            "top": "#FBF5EE",
+            "bottom": "#DAC0A6"
+          }
+        },
+        {
+          "id": "10",
+          "name": "墨绿晚礼裙",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "10",
+          "background": {
+            "top": "#FBF8EE",
+            "bottom": "#DCD0B2"
+          }
+        }
+      ]
+    },
+    {
+      "avatar_id": "lingya",
+      "default_name": "铃兰庭院",
+      "scene_file": "lingya_native.ems1",
+      "scene_skin": "00",
+      "outfits": [
+        {
+          "id": "01",
+          "name": "花房背带裙",
+          "scene_file": "lingya_native.ems1",
+          "scene_skin": "01",
+          "background": {
+            "top": "#FFF6ED",
+            "bottom": "#E2CABC"
+          }
+        }
+      ]
+    },
+    {
+      "avatar_id": "dafeiyu",
+      "default_name": "鲸尾女仆",
+      "scene_file": "dafeiyu_native.ems1",
+      "scene_skin": "00",
+      "outfits": []
+    }
+  ]
+}

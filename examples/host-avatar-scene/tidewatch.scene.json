@@ -1,0 +1,32 @@
+{
+  "schema": "motion.scene/1",
+  "id": "tidewatch",
+  "name": "潮汐观察员",
+  "motion": "wave.motion.json",
+  "view": {"center": [240, 240], "scale": 1},
+  "views": {
+    "0": {"svg": "tidewatch-front.svg"},
+    "90": {"svg": "tidewatch-right.svg", "part_map": {"quartz_side_cut": "tide_prism"},
+      "pivots": {"carrier": [226, 233]}},
+    "270": {"svg": "tidewatch-left.svg", "pivots": {"carrier": [245, 237]},
+      "draw_order": ["tide_prism", "prism_aperture", "sleeve", "jacket", "helmet", "visor", "leg_left", "leg_right"]}
+  },
+  "nodes": [
+    {"id": "stage", "pivot": [240, 395]},
+    {"id": "chest", "part": "jacket", "parent": "stage", "pivot": [240, 253]},
+    {"id": "neck", "part": "helmet", "parent": "chest", "pivot": [240, 210]},
+    {"id": "face_shade", "part": "visor", "parent": "neck"},
+    {"id": "carrier", "part": "sleeve", "parent": "chest", "pivot": [206, 234]},
+    {"id": "prism_mask", "part": "prism_aperture", "parent": "carrier", "mask_size": [100, 120]},
+    {"id": "glass_token", "part": "tide_prism", "parent": "carrier", "clip_by": "prism_mask"},
+    {"id": "first_boot", "part": "leg_left", "parent": "stage"},
+    {"id": "second_boot", "part": "leg_right", "parent": "stage"}
+  ],
+  "node_bindings": [
+    {"node": "carrier", "attr": "rot", "channel": "arm_wave", "scale": 0.38},
+    {"node": "neck", "attr": "tx", "channel": "head_turn", "scale": 10}
+  ],
+  "deformers": [
+    {"kind": "curve_spring", "node": "glass_token", "channel": "arm_wave", "displacement": [8, 4], "power": [1, 2]}
+  ]
+}

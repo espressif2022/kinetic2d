@@ -1,0 +1,27 @@
+# Third-Party Notices & Asset Attribution
+
+本仓库的代码与角色美术资产适用**不同协议**，二次分发或衍生开发前请务必逐项核对：
+
+## 代码依赖与来源
+
+- **`components/emote_motion/`**（Apache-2.0）：基于 `esp_emote_gfx`（commit `349c189a0335936def4759ff640843139c53530`）并内化了 Q8、UV、覆盖率、clip 修复与 Vector Puppet 的 nonzero 路径实现。详见 `components/emote_motion/NOTICE` 与 `components/emote_motion/upstream.json`（源码已内化，构建不依赖访问原仓库）。
+- **`projects/xiaozhi_dafeiyu/`**（MIT）：基于 [`78/xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32)，保留原 `LICENSE`。
+- **`projects/xiaozhi_dafeiyu/components/esp_display_present/`**（Apache-2.0）：来自 `espressif/esp-iot-solution`。
+
+## 角色美术与 `.ems1` 演示资产（严禁用于商业用途）
+
+以下角色包及配套封面图**不适用**代码部分的 Apache-2.0 / MIT 协议：
+
+- **大肥鱼 / 溟月（`dafeiyu_native.ems1`）**
+  - 原创角色「溟月」版权归 B 站 UP 主 **「上善无形」** 所有。
+  - 矢量部件与社区二创绑定参考 **ZipZipPipe** 公开作品。
+  - 协议：**CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享 4.0 国际）**。
+- **铃芽（`lingya_native.ems1`）**
+  - 随本演示工程分发，**仅作非商业性技术演示使用**。
+- **莉莉（`lili_native.ems1`）**
+  - 随本演示工程分发，**仅作非商业性技术演示使用**；目前未附独立的商业再分发授权。
+
+## 原创示例资产
+
+- **`examples/host-avatar-scene/`**（`tidewatch`、`clayfox`）：仓库原创极简 SVG 示例。
+- **`projects/roster_showcase/assets/mochi_inspector_native.ems1`**：仓库原创程序化生成角色示例。

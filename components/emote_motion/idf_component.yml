@@ -1,0 +1,5 @@
+version: "0.1.0"
+description: "Independent motion, vector coverage, texture mesh and local clip component"
+license: Apache-2.0
+dependencies:
+  idf: ">=6.2"

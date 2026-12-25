@@ -1,0 +1,54 @@
+{
+  "schema": "mosaico-ideas/project-release/1",
+  "project": {
+    "title": "小智语音数字人 · 大肥鱼 (Xiaozhi Dafeiyu)",
+    "content_type": "software",
+    "category_id": 29,
+    "boards": [],
+    "tags": [
+      "xiaozhi",
+      "voice-assistant",
+      "digital-human",
+      "emote-motion",
+      "esp32s31"
+    ],
+    "external_links": [
+      {
+        "label": "kinetic2d",
+        "url": "https://github.com/espressif2022/kinetic2d",
+        "platform": "github"
+      },
+      {
+        "label": "xiaozhi-esp32",
+        "url": "https://github.com/78/xiaozhi-esp32",
+        "platform": "github"
+      }
+    ]
+  },
+  "firmware": "build/xiaozhi_dafeiyu-system-update.irisfw",
+  "website": {
+    "readme": "README.md",
+    "covers": [
+      "assets/cover_hero.png",
+      "assets/role_lingya.png",
+      "assets/role_lili.png"
+    ],
+    "resources": [],
+    "attachments": [
+      "build/xiaozhi_dafeiyu-system-update.irisfw"
+    ]
+  },
+  "device": {
+    "default_locale": "zh-CN",
+    "presentations": {
+      "zh-CN": {
+        "mode": "prebuilt",
+        "display": "device/zh-CN/display.json"
+      },
+      "en": {
+        "mode": "prebuilt",
+        "display": "device/en/display.json"
+      }
+    }
+  }
+}

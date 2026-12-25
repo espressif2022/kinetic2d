@@ -1,0 +1,118 @@
+--- a/wifi_station.cc
++++ b/wifi_station.cc
+@@ -1,4 +1,6 @@
+ #include "wifi_station.h"
++#include <atomic>
++#include <mutex>
+ #include <cstring>
+ #include <algorithm>
+ 
+@@ -19,6 +21,22 @@
+ #define WIFI_EVENT_SCAN_DONE_BIT BIT2
+ #define MAX_RECONNECT_COUNT 5
+ 
++// A manual selection applies only until the application confirms IP or times out.
++namespace {
++std::mutex manual_ssid_mutex;
++std::string manual_ssid;
++std::atomic<bool> ui_scan_active{false};
++}
++
++extern "C" void xiaozhi_wifi_set_manual_ssid(const char* ssid) {
++    const std::lock_guard<std::mutex> lock(manual_ssid_mutex);
++    manual_ssid = ssid == nullptr ? "" : ssid;
++}
++
++extern "C" void xiaozhi_wifi_set_ui_scan_active(bool active) {
++    ui_scan_active.store(active);
++}
++
+ WifiStation::WifiStation() {
+     // Create the event group
+     event_group_ = xEventGroupCreate();
+@@ -119,7 +137,13 @@
+     // Clear stopped event bit so WaitForConnected works properly
+     // Clear scan done bit so Stop() can wait for scan to complete
+     xEventGroupClearBits(event_group_, WIFI_EVENT_STOPPED | WIFI_EVENT_SCAN_DONE_BIT);
+-    use_saved_channels_scan_ = true;
++    connect_queue_.clear();
++    reconnect_count_ = 0;
++    scan_current_interval_microseconds_ = scan_min_interval_microseconds_;
++    {
++        const std::lock_guard<std::mutex> lock(manual_ssid_mutex);
++        use_saved_channels_scan_ = manual_ssid.empty();
++    }
+     last_scan_used_saved_channels_ = false;
+     
+     // Create the default WiFi station interface
+@@ -177,6 +201,14 @@
+ }
+ 
+ void WifiStation::StartScan() {
++    if (ui_scan_active.load()) {
++        ESP_LOGI(TAG, "Deferring background scan while UI scan is active");
++        if (timer_handle_ != nullptr && !esp_timer_is_active(timer_handle_)) {
++            esp_timer_start_once(timer_handle_, 3 * 1000 * 1000);
++        }
++        return;
++    }
++
+     std::vector<uint8_t> channels;
+     if (use_saved_channels_scan_) {
+         channels = SsidManager::GetInstance().GetSavedChannels();
+@@ -227,18 +259,38 @@
+ 
+ void WifiStation::HandleScanResult() {
+     uint16_t ap_num = 0;
+-    esp_wifi_scan_get_ap_num(&ap_num);
+-    wifi_ap_record_t *ap_records = (wifi_ap_record_t *)malloc(ap_num * sizeof(wifi_ap_record_t));
+-    esp_wifi_scan_get_ap_records(&ap_num, ap_records);
++    if (esp_wifi_scan_get_ap_num(&ap_num) != ESP_OK || ap_num == 0) {
++        ESP_LOGI(TAG, "No AP found, next scan in %d seconds", scan_current_interval_microseconds_ / 1000 / 1000);
++        esp_timer_start_once(timer_handle_, scan_current_interval_microseconds_);
++        UpdateScanInterval();
++        return;
++    }
++    wifi_ap_record_t *ap_records = (wifi_ap_record_t *)malloc(ap_num * sizeof(wifi_ap_record_t));
++    if (ap_records == nullptr || esp_wifi_scan_get_ap_records(&ap_num, ap_records) != ESP_OK) {
++        free(ap_records);
++        ESP_LOGW(TAG, "Failed to read AP scan records (%u)", ap_num);
++        esp_timer_start_once(timer_handle_, scan_current_interval_microseconds_);
++        UpdateScanInterval();
++        return;
++    }
+     // sort by rssi descending
+     std::sort(ap_records, ap_records + ap_num, [](const wifi_ap_record_t& a, const wifi_ap_record_t& b) {
+         return a.rssi > b.rssi;
+     });
+ 
+     auto& ssid_manager = SsidManager::GetInstance();
+-    auto ssid_list = ssid_manager.GetSsidList();
++    const auto ssid_list = ssid_manager.GetSsidList();
++    std::string target;
++    {
++        const std::lock_guard<std::mutex> lock(manual_ssid_mutex);
++        target = manual_ssid;
++    }
++    connect_queue_.clear();
+     for (int i = 0; i < ap_num; i++) {
+         auto ap_record = ap_records[i];
++        if (!target.empty() && target != reinterpret_cast<const char*>(ap_record.ssid)) {
++            continue;
++        }
+         auto it = std::find_if(ssid_list.begin(), ssid_list.end(), [ap_record](const SsidItem& item) {
+             return strcmp((char *)ap_record.ssid, item.ssid.c_str()) == 0;
+         });
+@@ -414,7 +465,11 @@
+         }
+     } else if (event_id == WIFI_EVENT_SCAN_DONE) {
+         xEventGroupSetBits(this_->event_group_, WIFI_EVENT_SCAN_DONE_BIT);
+-        this_->HandleScanResult();
++        // Leave scan results to the UI task while a UI scan is active, or when
++        // already connected so the established station connection stays intact.
++        if (!this_->IsConnected() && !ui_scan_active.load()) {
++            this_->HandleScanResult();
++        }
+     } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
+         xEventGroupClearBits(this_->event_group_, WIFI_EVENT_CONNECTED);
+         

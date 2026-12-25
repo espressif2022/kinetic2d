@@ -1,0 +1,6 @@
+emote_motion 0.1.0
+
+Derived in part from esp_emote_gfx, Copyright 2024-2026 Espressif Systems (Shanghai) CO LTD, Apache-2.0.
+The nonzero vector path implementation is derived from the local raylib-lite-engine/examples/vector_puppet_dev/main/vg_raster.{c,h}, SPDX Apache-2.0.
+Original source notices are retained. File-level origin hashes and namespace changes are recorded in upstream.json.
+Character art, rig behavior and CMU motion-capture data are not part of this reusable component.

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480">
+  <title>潮汐观察员 · 左</title>
+  <ellipse id="leg_left" cx="243" cy="371" rx="24" ry="40" fill="#193b4b"/>
+  <ellipse id="leg_right" cx="219" cy="371" rx="24" ry="40" fill="#245366"/>
+  <ellipse id="jacket" cx="237" cy="280" rx="55" ry="86" fill="#376d76"/>
+  <ellipse id="helmet" cx="237" cy="159" rx="67" ry="65" fill="#ebc281"/>
+  <path id="visor" d="M174 145 L235 144 L226 183 L181 179 Z" fill="#224962" fill-rule="evenodd"/>
+  <path id="sleeve" d="M235 223 L252 234 L247 288 L226 296 L220 258 Z" fill="#5a9c98" fill-rule="evenodd"/>
+  <ellipse id="prism_aperture" cx="236" cy="295" rx="16" ry="24" fill="#767044"/>
+  <path id="tide_prism" d="M210 295 L236 262 L263 295 L236 328 Z" fill="#eda6d2" fill-rule="evenodd"/>
+</svg>

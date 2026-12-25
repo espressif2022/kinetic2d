@@ -1,0 +1,592 @@
+{
+  "schema": "motion.wardrobe-catalog/1",
+  "avatars": [
+    {
+      "avatar_id": "dafeiyu",
+      "default_name": "鲸尾女仆",
+      "scene_file": "dafeiyu_native.ems1",
+      "default_scale": 0.85,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "speak",
+          "label": "说话讲解"
+        },
+        {
+          "id": "wave",
+          "label": "挥手问好"
+        },
+        {
+          "id": "happy",
+          "label": "开心欢呼"
+        },
+        {
+          "id": "shy",
+          "label": "害羞收手"
+        },
+        {
+          "id": "think",
+          "label": "歪头思考"
+        },
+        {
+          "id": "surprise",
+          "label": "惊讶吃惊"
+        },
+        {
+          "id": "sad",
+          "label": "委屈难过"
+        },
+        {
+          "id": "angry",
+          "label": "生气叉腰"
+        },
+        {
+          "id": "playful",
+          "label": "俏皮猫嘴"
+        }
+      ],
+      "carry_look": true,
+      "carry_look_segments": [
+        {
+          "from_x": 240,
+          "to_x": 335,
+          "mode": "walk",
+          "speed_px_s": 78,
+          "pause_s": 1.4,
+          "pause_clip": "happy"
+        },
+        {
+          "from_x": 335,
+          "to_x": 145,
+          "mode": "walk",
+          "speed_px_s": 78,
+          "pause_s": 1.4,
+          "pause_clip": "shy"
+        },
+        {
+          "from_x": 145,
+          "to_x": 335,
+          "mode": "run",
+          "speed_px_s": 185,
+          "pause_s": 1.4,
+          "pause_clip": "playful"
+        },
+        {
+          "from_x": 335,
+          "to_x": 240,
+          "mode": "walk",
+          "speed_px_s": 78,
+          "pause_s": 1.4,
+          "pause_clip": "wave"
+        }
+      ],
+      "outfits": [],
+      "name": "大肥鱼"
+    },
+    {
+      "avatar_id": "lingya",
+      "default_name": "铃兰庭院",
+      "scene_file": "lingya_native.ems1",
+      "scene_skin": "00",
+      "default_scale": 0.83,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "speak",
+          "label": "说话讲解"
+        },
+        {
+          "id": "wave",
+          "label": "挥手问好"
+        },
+        {
+          "id": "happy",
+          "label": "开心欢呼"
+        },
+        {
+          "id": "shy",
+          "label": "害羞低头"
+        },
+        {
+          "id": "surprise",
+          "label": "惊讶吃惊"
+        },
+        {
+          "id": "sad",
+          "label": "委屈难过"
+        },
+        {
+          "id": "angry",
+          "label": "生气叉腰"
+        },
+        {
+          "id": "playful",
+          "label": "俏皮猫嘴"
+        }
+      ],
+      "carry_look": true,
+      "carry_look_segments": [
+        {
+          "from_x": 240,
+          "to_x": 335,
+          "mode": "walk",
+          "speed_px_s": 78,
+          "pause_s": 1.4,
+          "pause_clip": "wave"
+        },
+        {
+          "from_x": 335,
+          "to_x": 145,
+          "mode": "walk",
+          "speed_px_s": 78,
+          "pause_s": 1.4,
+          "pause_clip": "shy"
+        },
+        {
+          "from_x": 145,
+          "to_x": 335,
+          "mode": "run",
+          "speed_px_s": 185,
+          "pause_s": 1.4,
+          "pause_clip": "happy"
+        },
+        {
+          "from_x": 335,
+          "to_x": 240,
+          "mode": "walk",
+          "speed_px_s": 78,
+          "pause_s": 1.4,
+          "pause_clip": "playful"
+        }
+      ],
+      "outfits": [
+        {
+          "id": "01",
+          "name": "花房背带裙",
+          "scene_file": "lingya_native.ems1",
+          "scene_skin": "01",
+          "carry_look": true,
+          "background": {
+            "top": "#FFF6ED",
+            "bottom": "#E2CABC"
+          }
+        }
+      ]
+    },
+    {
+      "avatar_id": "lili",
+      "name": "莉莉",
+      "default_name": "白衫牛仔裙",
+      "scene_file": "lili_native.ems1",
+      "scene_skin": "00",
+      "default_scale": 0.9,
+      "turn_midpoints": true,
+      "curated_front_actions": true,
+      "opening_actions": [
+        {
+          "id": "speak",
+          "label": "自然讲解"
+        },
+        {
+          "id": "speak_viseme",
+          "label": "清晰咬字"
+        },
+        {
+          "id": "listen",
+          "label": "专注倾听"
+        },
+        {
+          "id": "wave",
+          "label": "挥手问好"
+        },
+        {
+          "id": "happy",
+          "label": "开心欢呼"
+        },
+        {
+          "id": "shy",
+          "label": "害羞捂脸"
+        },
+        {
+          "id": "think",
+          "label": "托腮思考"
+        },
+        {
+          "id": "surprise",
+          "label": "惊讶吃惊"
+        },
+        {
+          "id": "sad",
+          "label": "委屈难过"
+        },
+        {
+          "id": "angry",
+          "label": "生气叉腰"
+        },
+        {
+          "id": "playful",
+          "label": "俏皮猫嘴"
+        }
+      ],
+      "outfits": [
+        {
+          "id": "01",
+          "name": "红帽针织裙",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "01",
+          "background": {
+            "top": "#FFF5F3",
+            "bottom": "#E5BEB6"
+          }
+        },
+        {
+          "id": "02",
+          "name": "雾紫西装",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "02",
+          "step_lift_scale": {
+            "walk": 0.5,
+            "run": 0.73,
+            "dance_steps": 0.5
+          },
+          "background": {
+            "top": "#F7F3FC",
+            "bottom": "#C9BEDE"
+          }
+        },
+        {
+          "id": "03",
+          "name": "薄荷网球装",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "03",
+          "carry_look": true,
+          "carry_look_segments": [
+            {
+              "from_x": 240,
+              "to_x": 340,
+              "mode": "walk",
+              "speed_px_s": 82,
+              "pause_s": 1.6,
+              "pause_clip": "speak"
+            },
+            {
+              "from_x": 340,
+              "to_x": 140,
+              "mode": "run",
+              "speed_px_s": 195,
+              "pause_s": 1.4,
+              "pause_clip": "happy"
+            },
+            {
+              "from_x": 140,
+              "to_x": 340,
+              "mode": "run",
+              "speed_px_s": 195,
+              "pause_s": 1.4,
+              "pause_clip": "playful"
+            },
+            {
+              "from_x": 340,
+              "to_x": 240,
+              "mode": "walk",
+              "speed_px_s": 82,
+              "pause_s": 1.4,
+              "pause_clip": "wave"
+            }
+          ],
+          "background": {
+            "top": "#F1FBF7",
+            "bottom": "#B8DDD0"
+          }
+        },
+        {
+          "id": "12",
+          "name": "奶白绒领冬装",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "12",
+          "background": {
+            "top": "#F2F7F5",
+            "bottom": "#BFCFD5"
+          }
+        },
+        {
+          "id": "05",
+          "name": "花卉对襟裙",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "05",
+          "carry_look": true,
+          "carry_look_segments": [
+            {
+              "from_x": 240,
+              "to_x": 340,
+              "mode": "walk",
+              "speed_px_s": 78,
+              "settle_s": 0.18,
+              "pause_s": 1.5,
+              "pause_clip": "dance_steps"
+            },
+            {
+              "from_x": 340,
+              "to_x": 140,
+              "mode": "walk",
+              "speed_px_s": 78,
+              "pause_s": 1.5,
+              "pause_clip": "shy"
+            },
+            {
+              "from_x": 140,
+              "to_x": 340,
+              "mode": "run",
+              "speed_px_s": 190,
+              "pause_s": 1.5,
+              "pause_clip": "happy"
+            },
+            {
+              "from_x": 340,
+              "to_x": 240,
+              "mode": "walk",
+              "speed_px_s": 78,
+              "pause_s": 1.5,
+              "pause_clip": "wave"
+            }
+          ],
+          "background": {
+            "top": "#F4F8F2",
+            "bottom": "#C7D6BE"
+          }
+        },
+        {
+          "id": "06",
+          "name": "草帽野餐裙",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "06",
+          "background": {
+            "top": "#FFFBE9",
+            "bottom": "#EDD7A1"
+          }
+        },
+        {
+          "id": "07",
+          "name": "橘衣徒步装",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "07",
+          "step_lift_scale": {
+            "walk": 0.5,
+            "run": 0.73,
+            "dance_steps": 0.5
+          },
+          "background": {
+            "top": "#F2F7FC",
+            "bottom": "#C6D6C3"
+          }
+        },
+        {
+          "id": "08",
+          "name": "海蓝条纹装",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "08",
+          "background": {
+            "top": "#EDF7FF",
+            "bottom": "#A8CDE8"
+          }
+        },
+        {
+          "id": "09",
+          "name": "酒红围巾风衣",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "09",
+          "background": {
+            "top": "#FBF5EE",
+            "bottom": "#DAC0A6"
+          }
+        },
+        {
+          "id": "10",
+          "name": "墨绿晚礼裙",
+          "scene_file": "lili_native.ems1",
+          "scene_skin": "10",
+          "carry_look": true,
+          "carry_look_segments": [
+            {
+              "from_x": 240,
+              "to_x": 330,
+              "mode": "walk",
+              "speed_px_s": 74,
+              "pause_s": 1.6,
+              "pause_clip": "speak"
+            },
+            {
+              "from_x": 330,
+              "to_x": 150,
+              "mode": "walk",
+              "speed_px_s": 74,
+              "pause_s": 1.5,
+              "pause_clip": "listen"
+            },
+            {
+              "from_x": 150,
+              "to_x": 330,
+              "mode": "run",
+              "speed_px_s": 175,
+              "pause_s": 1.4,
+              "pause_clip": "shy"
+            },
+            {
+              "from_x": 330,
+              "to_x": 240,
+              "mode": "walk",
+              "speed_px_s": 74,
+              "pause_s": 1.4,
+              "pause_clip": "playful"
+            }
+          ],
+          "background": {
+            "top": "#FBF8EE",
+            "bottom": "#DCD0B2"
+          }
+        }
+      ]
+    },
+    {
+      "avatar_id": "mochi_inspector",
+      "name": "Mochi",
+      "default_name": "团子",
+      "scene_file": "mochi_inspector_native.ems1",
+      "default_scale": 0.79,
+      "curated_front_actions": true,
+      "carry_look": true,
+      "carry_look_segments": [
+        {
+          "from_x": 240,
+          "to_x": 340,
+          "mode": "walk",
+          "speed_px_s": 78,
+          "pause_s": 1.2,
+          "pause_clip": "salute"
+        },
+        {
+          "from_x": 340,
+          "to_x": 140,
+          "mode": "walk",
+          "speed_px_s": 78,
+          "pause_s": 1.3,
+          "pause_clip": "snack_shimmy"
+        },
+        {
+          "from_x": 140,
+          "to_x": 340,
+          "mode": "run",
+          "speed_px_s": 190,
+          "settle_s": 0.36,
+          "pause_s": 1.65,
+          "pause_clip": "idle"
+        },
+        {
+          "from_x": 340,
+          "to_x": 240,
+          "mode": "walk",
+          "speed_px_s": 78,
+          "pause_s": 1.3,
+          "pause_clip": "wave"
+        }
+      ],
+      "outfits": [],
+      "opening_actions": [
+        {
+          "id": "speak",
+          "label": "说话讲解"
+        },
+        {
+          "id": "snack_shoulder_relay",
+          "label": "左右肩三连撞"
+        },
+        {
+          "id": "snack_low_shoulder",
+          "label": "低身顶袋"
+        },
+        {
+          "id": "snack_toss_catch",
+          "label": "抛袋接住"
+        },
+        {
+          "id": "prodigal_kick",
+          "label": "浪子踢球"
+        },
+        {
+          "id": "folk_steps_medley",
+          "label": "热梗串烧"
+        },
+        {
+          "id": "flash_step",
+          "label": "闪身步"
+        },
+        {
+          "id": "bear_shiver",
+          "label": "狗熊哆嗦毛"
+        },
+        {
+          "id": "hot_floor",
+          "label": "地板烫脚"
+        },
+        {
+          "id": "five_beat_inspection",
+          "label": "闪电五连检"
+        },
+        {
+          "id": "snack_shimmy",
+          "label": "抖肩膀"
+        },
+        {
+          "id": "celebrate",
+          "label": "庆祝"
+        },
+        {
+          "id": "salute",
+          "label": "敬礼"
+        },
+        {
+          "id": "wave",
+          "label": "挥手"
+        }
+      ]
+    }
+  ],
+  "initial_look": {
+    "avatar_id": "dafeiyu",
+    "outfit_id": "00"
+  },
+  "carry_look_segments": [
+    {
+      "from_x": 240,
+      "to_x": 340,
+      "mode": "walk",
+      "speed_px_s": 78,
+      "pause_s": 1.3,
+      "pause_clip": "wave"
+    },
+    {
+      "from_x": 340,
+      "to_x": 140,
+      "mode": "walk",
+      "speed_px_s": 78,
+      "pause_s": 1.3,
+      "pause_clip": "shy"
+    },
+    {
+      "from_x": 140,
+      "to_x": 340,
+      "mode": "run",
+      "speed_px_s": 190,
+      "pause_s": 1.2,
+      "pause_clip": "nod"
+    },
+    {
+      "from_x": 340,
+      "to_x": 240,
+      "mode": "walk",
+      "speed_px_s": 78,
+      "pause_s": 1.4,
+      "pause_clip": "wave"
+    }
+  ]
+}

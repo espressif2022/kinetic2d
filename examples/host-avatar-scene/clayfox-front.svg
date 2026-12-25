@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480">
+  <title>陶狐 · 正面</title>
+  <ellipse id="clay_shell" cx="240" cy="290" rx="72" ry="89" fill="#bd684b"/>
+  <path id="clay_ears" d="M170 148 L169 82 L223 117 L260 117 L312 83 L311 154 Z" fill="#98503b" fill-rule="evenodd"/>
+  <ellipse id="clay_head" cx="240" cy="173" rx="82" ry="63" fill="#e0925e"/>
+  <path id="biscuit_cheeks" d="M170 179 L222 189 L240 204 L258 189 L310 179 L292 211 L240 232 L188 211 Z" fill="#ffdfb1" fill-rule="evenodd"/>
+  <ellipse id="stone_nose" cx="240" cy="201" rx="11" ry="7" fill="#533634"/>
+  <path id="paw" d="M295 238 L312 241 L339 303 L320 317 L295 277 Z" fill="#98503b" fill-rule="evenodd"/>
+  <ellipse id="porcelain_bell" cx="332" cy="318" rx="20" ry="25" fill="#79c4bc"/>
+</svg>

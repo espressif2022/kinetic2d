@@ -1,0 +1,18 @@
+This repository contains code and non-commercial demonstration assets under
+separate licenses. Do NOT assume a single license covers the whole tree.
+
+1. Core engine and standalone tools (Apache-2.0)
+   - components/emote_motion/  (full text: components/emote_motion/LICENSE)
+   - tools/compile_scene.py and helper scripts
+   - examples/host-avatar-scene/ (original SVG starter examples)
+   - projects/roster_showcase/ source code (excluding character assets)
+
+2. XiaoZhi firmware integration (MIT)
+   - projects/xiaozhi_dafeiyu/ source code
+     (based on xiaozhi-esp32; full text: projects/xiaozhi_dafeiyu/LICENSE)
+   - projects/xiaozhi_dafeiyu/components/esp_display_present/ (Apache-2.0)
+
+3. Character art & compiled .ems1 demonstration assets (NON-COMMERCIAL ONLY)
+   - dafeiyu_native.ems1, lingya_native.ems1, lili_native.ems1 and related
+     cover/icon PNGs are NOT covered by Apache-2.0 or MIT.
+   - See THIRD_PARTY_NOTICES.md for required attributions and restrictions.

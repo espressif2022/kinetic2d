@@ -1,0 +1,16 @@
+{
+  "schema": "motion.actions/1",
+  "channels": [
+    {"id": "arm_wave", "range": [-1, 1]},
+    {"id": "head_turn", "range": [-1, 1]}
+  ],
+  "layers": [
+    {"id": "motion", "channels": ["arm_wave", "head_turn"], "priority": 0, "mode": "override", "action": "wave"}
+  ],
+  "actions": [
+    {"id": "wave", "duration_ms": 1600, "loop": true, "tracks": [
+      {"channel": "arm_wave", "interpolation": "smooth", "keys": [[0, 0], [400, 1], [800, 0], [1200, -1], [1600, 0]]},
+      {"channel": "head_turn", "interpolation": "smooth", "keys": [[0, 0], [400, -0.5], [800, 0], [1200, 0.5], [1600, 0]]}
+    ]}
+  ]
+}

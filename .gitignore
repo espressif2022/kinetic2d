@@ -1,0 +1,13 @@
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+__pycache__/
+*.pyc
+.gateway/
+.codex-runs/
+.DS_Store
+*.raw
+*.mp4
+*.irisfw
+*.log

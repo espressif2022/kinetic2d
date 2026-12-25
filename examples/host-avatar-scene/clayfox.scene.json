@@ -1,0 +1,22 @@
+{
+  "schema": "motion.scene/1",
+  "id": "clayfox",
+  "name": "陶狐",
+  "motion": "wave.motion.json",
+  "svg": "clayfox-front.svg",
+  "nodes": [
+    {"id": "base"},
+    {"id": "figurine", "part": "clay_shell", "parent": "base"},
+    {"id": "head_mount", "part": "clay_head", "parent": "figurine", "pivot": [240, 218]},
+    {"id": "ear_detail", "part": "clay_ears", "parent": "head_mount"},
+    {"id": "cheek_detail", "part": "biscuit_cheeks", "parent": "head_mount"},
+    {"id": "nose_detail", "part": "stone_nose", "parent": "head_mount"},
+    {"id": "front_paw", "part": "paw", "parent": "figurine", "pivot": [301, 244]},
+    {"id": "bell_mount", "parent": "front_paw"},
+    {"id": "small_bell", "part": "porcelain_bell", "parent": "bell_mount"}
+  ],
+  "node_bindings": [
+    {"node": "front_paw", "attr": "rot", "channel": "arm_wave", "scale": -0.52},
+    {"node": "head_mount", "attr": "rot", "channel": "head_turn", "scale": 0.21}
+  ]
+}

@@ -1,0 +1,225 @@
+{
+  "esp_emote_gfx_commit": "349c189a03357936def4759ff640843139c53530",
+  "extracted_from": "motion_rig_demo/components/esp_emote_gfx",
+  "changes": "Existing local Q8, coverage, UV and clip fixes retained. Symbols and header paths isolated under em_/EM_ and emote_motion/. Unused core task/touch APIs omitted. Standalone canvas API added.",
+  "files": [
+    {
+      "source": "include/common/gfx_mesh_frac.h",
+      "target": "include/emote_motion/common/em_mesh_frac.h",
+      "sha256_before": "df0166536bb35d55b9f4a9a863dc892e89ad70d893c7ffc7f9029163f3955fc3"
+    },
+    {
+      "source": "include/core/gfx_disp.h",
+      "target": "include/emote_motion/core/em_disp.h",
+      "sha256_before": "5fd8e8081b4897e7068a28da015ea0292723f6746e76cbd2cf248b5dbf65ba85"
+    },
+    {
+      "source": "include/core/gfx_log.h",
+      "target": "include/emote_motion/core/em_log.h",
+      "sha256_before": "0ac9813d871ac7fb623942fe8ca57db1d7c6deb98f5e994777d4d9637b654676"
+    },
+    {
+      "source": "include/core/gfx_obj.h",
+      "target": "include/emote_motion/core/em_obj.h",
+      "sha256_before": "d470ebc4d92ace0e7463a4376bccf1e242e4984f50418e8117c67518c1590e40"
+    },
+    {
+      "source": "include/core/gfx_timer.h",
+      "target": "include/emote_motion/core/em_timer.h",
+      "sha256_before": "893d0db929c1877074910c77f6cf11265847387228e3fb906b8e201e3ff5e438"
+    },
+    {
+      "source": "include/core/gfx_types.h",
+      "target": "include/emote_motion/core/em_types.h",
+      "sha256_before": "3394eafb1ab0607fbfc746911a09373b54c38abf70824490415d71dbedecda26"
+    },
+    {
+      "source": "include/widget/gfx_img.h",
+      "target": "include/emote_motion/widget/em_img.h",
+      "sha256_before": "b0f1b99734afcda4422d0bbad9f77f26020b9cabfb5bf00638b14ab9a77e4225"
+    },
+    {
+      "source": "include/widget/gfx_mesh_img.h",
+      "target": "include/emote_motion/widget/em_mesh_img.h",
+      "sha256_before": "4eeea8ca70229f6c51141b5c5b3b6901a3322130b5719cf62546dd70ce1d5422"
+    },
+    {
+      "source": "include/widget/gfx_motion.h",
+      "target": "include/emote_motion/widget/em_motion.h",
+      "sha256_before": "30cbe52f4d280cefc4650716a9f774f20a1fd64b3b7a1f7a780a686cd4d8c139"
+    },
+    {
+      "source": "include/widget/gfx_motion_scene.h",
+      "target": "include/emote_motion/widget/em_motion_scene.h",
+      "sha256_before": "d9aa74f61f2e3d2470a9e48b527cc4686a553186bb5129171f195a11e6d37071"
+    },
+    {
+      "source": "src/common/gfx_comm.h",
+      "target": "src/emote_motion/common/em_comm.h",
+      "sha256_before": "519daac7e9d2b61812681145dff43121dbbb2fb0c5d255687f6aefd8dc0ea357"
+    },
+    {
+      "source": "src/common/gfx_config_internal.h",
+      "target": "src/emote_motion/common/em_config_internal.h",
+      "sha256_before": "ea3d60f4edb5fccf2e1e80944c0cee6beb0e99b4475d520c9ff29712c1b02127"
+    },
+    {
+      "source": "src/common/gfx_log_priv.h",
+      "target": "src/emote_motion/common/em_log_priv.h",
+      "sha256_before": "574f298a0eaecc7afe153e099007806ea58c62177d1e39036cdb696ac0ab7f3d"
+    },
+    {
+      "source": "src/core/base/gfx_color.c",
+      "target": "src/emote_motion/core/base/em_color.c",
+      "sha256_before": "bbb6c32bdc4348f4c048b3333a5838b4a41236954c752c1483c278831d986e11"
+    },
+    {
+      "source": "src/core/base/gfx_log.c",
+      "target": "src/emote_motion/core/base/em_log.c",
+      "sha256_before": "0493430098c259c8278f5f4ecff25ea5113d18b99ce628726316968cea4741f7"
+    },
+    {
+      "source": "src/core/display/gfx_disp.c",
+      "target": "src/emote_motion/core/display/em_disp.c",
+      "sha256_before": "9439639b463dc0d0ce81ca3b182ed113bc2393cacada3fe1fe885812c6162f47"
+    },
+    {
+      "source": "src/core/display/gfx_disp_priv.h",
+      "target": "src/emote_motion/core/display/em_disp_priv.h",
+      "sha256_before": "7c7a9838cc5e46bc0e2ee47716ddf51b933c59b91051da53e9385cfe5f9189ad"
+    },
+    {
+      "source": "src/core/display/gfx_refr.c",
+      "target": "src/emote_motion/core/display/em_refr.c",
+      "sha256_before": "206f9cbea379786522f1902f7608af006435335a3455124fbcae15807e65a094"
+    },
+    {
+      "source": "src/core/display/gfx_refr_priv.h",
+      "target": "src/emote_motion/core/display/em_refr_priv.h",
+      "sha256_before": "b05a87e98ddbc5a86d6d163ba1d9aeed2d6ee92c520db8e97b7e2148c090abe3"
+    },
+    {
+      "source": "src/core/draw/gfx_blend.c",
+      "target": "src/emote_motion/core/draw/em_blend.c",
+      "sha256_before": "d210e606b00fed2deee77a27cefcb32a7052beb44ea7f14ab60054ccbe4eb15d"
+    },
+    {
+      "source": "src/core/draw/gfx_blend_priv.h",
+      "target": "src/emote_motion/core/draw/em_blend_priv.h",
+      "sha256_before": "69d96857869bfaa7ac860d24da40e1788fde273979a3cdd75e6a95e19313ed70"
+    },
+    {
+      "source": "src/core/draw/gfx_path_coverage.c",
+      "target": "src/emote_motion/core/draw/em_path_coverage.c",
+      "sha256_before": "966988a98fadfc8b07c284cce541f747be2af78e709430e537d2d8ff86128c81"
+    },
+    {
+      "source": "src/core/draw/gfx_sw_draw.c",
+      "target": "src/emote_motion/core/draw/em_sw_draw.c",
+      "sha256_before": "e9c5bef62f6327481e8f821f92614f2b07c1097b6640ec40fdddb69b15c2bd93"
+    },
+    {
+      "source": "src/core/draw/gfx_sw_draw_priv.h",
+      "target": "src/emote_motion/core/draw/em_sw_draw_priv.h",
+      "sha256_before": "aef7e283e2449b04fba0025cd0542c7709f9b7db1e4a3e6a4da3bf58682e2c7c"
+    },
+    {
+      "source": "src/core/object/gfx_obj.c",
+      "target": "src/emote_motion/core/object/em_obj.c",
+      "sha256_before": "c387bd026e8a414d7961ef84e9ef48af5515a2af0526ec1e11f8a685ec570ca7"
+    },
+    {
+      "source": "src/core/object/gfx_obj_priv.h",
+      "target": "src/emote_motion/core/object/em_obj_priv.h",
+      "sha256_before": "2a8bb62a4107d17d7d29ba67229109c73452c41df12037029031b69f5da1bd0e"
+    },
+    {
+      "source": "src/core/object/gfx_widget_class.c",
+      "target": "src/emote_motion/core/object/em_widget_class.c",
+      "sha256_before": "0b3690a21d83ebb344375ac22e8cf3574951023ed313661f7a6929c6276293fe"
+    },
+    {
+      "source": "src/core/runtime/gfx_core_priv.h",
+      "target": "src/emote_motion/core/runtime/em_core_priv.h",
+      "sha256_before": "0fafb7a6e215b507c114eee080a0555e5692908d3afbb40bf18f5bc299702b11"
+    },
+    {
+      "source": "src/core/runtime/gfx_timer.c",
+      "target": "src/emote_motion/core/runtime/em_timer.c",
+      "sha256_before": "0668023c6fd3da540e17861a9c626decdc053597bfd9122d68fb9d8370efe9fe"
+    },
+    {
+      "source": "src/core/runtime/gfx_timer_priv.h",
+      "target": "src/emote_motion/core/runtime/em_timer_priv.h",
+      "sha256_before": "7fe37a84c2886dce667d28b128f23022badc04e0d7f1df43f59e59f9da99b134"
+    },
+    {
+      "source": "src/widget/img/gfx_img_dec.c",
+      "target": "src/emote_motion/widget/img/em_img_dec.c",
+      "sha256_before": "dfe8c34e70a3184e8a211bfcfbcea71df9cfe0983a39cb7ce481abc236c9ef78"
+    },
+    {
+      "source": "src/widget/img/gfx_img_dec_priv.h",
+      "target": "src/emote_motion/widget/img/em_img_dec_priv.h",
+      "sha256_before": "c017e0de791c9a7a9ea75e065c12dc96e53841d9bb8e214e7d508bc252663229"
+    },
+    {
+      "source": "src/widget/img/gfx_mesh_img.c",
+      "target": "src/emote_motion/widget/img/em_mesh_img.c",
+      "sha256_before": "e5f42ed5539655b59fa1f2a481ca2407902fad85162e043b00c8efeb6a105b28"
+    },
+    {
+      "source": "src/widget/motion/gfx_motion.c",
+      "target": "src/emote_motion/widget/motion/em_motion.c",
+      "sha256_before": "e1472174e3685fac0d8737c4db1322be2913c76841b7ae922c82c87da6a11cd7"
+    },
+    {
+      "source": "src/widget/motion/gfx_motion_external.c",
+      "target": "src/emote_motion/widget/motion/em_motion_external.c",
+      "sha256_before": "da82fdbe3c1723db601f8b0355e5d94cbbdb5e4629b6039e4fd66979dd35b6f9"
+    },
+    {
+      "source": "src/widget/motion/gfx_motion_player.c",
+      "target": "src/emote_motion/widget/motion/em_motion_player.c",
+      "sha256_before": "53fcc5d857ac582ef323d6d8d3f6ca9216a9f31346960a5e4498cc2949f4a1f6"
+    },
+    {
+      "source": "src/widget/motion/gfx_motion_player_priv.h",
+      "target": "src/emote_motion/widget/motion/em_motion_player_priv.h",
+      "sha256_before": "ae4a1975eddcef6195ec1bbeb45ddd4a654717ae04021516586a6f6670d9f63e"
+    },
+    {
+      "source": "src/widget/motion/gfx_motion_primitives.c",
+      "target": "src/emote_motion/widget/motion/em_motion_primitives.c",
+      "sha256_before": "bbe632605255fc9a8cb6a5ada200ba276d44837ffd69c2edf909e01fa5409da7"
+    },
+    {
+      "source": "src/widget/motion/gfx_motion_scene.c",
+      "target": "src/emote_motion/widget/motion/em_motion_scene.c",
+      "sha256_before": "81bc7dce4331385e5dfe7cf7a5bcbf9c5bff56c716795aef921e0786ac905af3"
+    },
+    {
+      "source": "src/widget/motion/gfx_motion_style.c",
+      "target": "src/emote_motion/widget/motion/em_motion_style.c",
+      "sha256_before": "39e29b35b8a5474636b035302f7829b1c39c3b4cb59acca9daca3d09dcb3bfb3"
+    },
+    {
+      "source": "raylib-lite-engine/examples/vector_puppet_dev/main/vg_raster.h",
+      "target": "include/emote_motion/em_vector.h",
+      "sha256_before": "c8491134e6083d1bc76234f813237fdb7098dd97ebd2adcf2357643f6cb58596"
+    },
+    {
+      "source": "raylib-lite-engine/examples/vector_puppet_dev/main/vg_raster.c",
+      "target": "src/emote_motion/path/em_vector.c",
+      "sha256_before": "689809ca1a06776061221acaaa9aff1e938bd9d6996dd3a843ac8cdefe0b35d3"
+    }
+  ],
+  "repository": "https://github.com/espressif2022/esp_emote_gfx",
+  "version": "0.1.0",
+  "namespace": "em_/EM_ + emote_motion/",
+  "runtime_dependencies": [
+    "esp_timer",
+    "freertos",
+    "heap"
+  ]
+}
