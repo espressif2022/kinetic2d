@@ -58,3 +58,11 @@ jobs:
           python3 -m unittest discover \
             -s projects/.xiaozhi_dafeiyu/scripts/tests \
             -p 'test_build_default_assets.py' -v
+
+      - name: Build quick_face native rig_frame & run portrait/gate/HTTP tests
+        run: |
+          python3 -m pip install --quiet -r tools/quick_face/requirements.txt
+          cmake -S tools/quick_face -B tools/quick_face/build -DEMOTE_MOTION_SANITIZE=ON
+          cmake --build tools/quick_face/build -j"$(nproc)"
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
+            python3 -m unittest discover -s tests -p 'test_quick_face.py' -v

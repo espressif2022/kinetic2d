@@ -87,7 +87,7 @@ flowchart LR
 | 路径 | 职责说明 | 代码协议 | 入口文档 |
 | --- | --- | --- | --- |
 | `components/emote_motion/` | 独立 C11 渲染与动作引擎（含 8 组 Host 单测） | Apache-2.0 | [组件说明](components/emote_motion/README.md) |
-| `tools/` | 最小独立 SVG → `.ems1` 场景编译器（5 个脚本） | Apache-2.0 | `tools/compile_scene.py` |
+| `tools/` | SVG → `.ems1` 编译器、EMS1 验收门禁与 **Quick Face 单图立绘工具** | Apache-2.0 | [Quick Face 说明](tools/quick_face/README.md) |
 | `examples/host-avatar-scene/` | 原创极简示例：`tidewatch`（3 视角）与 `clayfox`（单视角） | Apache-2.0 | [编译示例](examples/host-avatar-scene/README.md) |
 | `projects/roster_showcase/` | 轻量 EMS1 多角色演示（含 **BMI270 2.5D 视差**、转身、缩放） | Apache-2.0 | [Showcase 说明](projects/roster_showcase/README.md) |
 | `projects/xiaozhi_dafeiyu/` | 小智语音数字人（Mosaico Ideas 安装码 `200303`，基于固定版本的 submodule） | MIT | [小智大肥鱼说明](projects/xiaozhi_dafeiyu/README.md) |
@@ -138,9 +138,15 @@ done
 
 ### 2. 添加自定义角色与点击交互
 
-- **从 SVG 生成新 `.ems1`**：参考 `examples/host-avatar-scene/tidewatch.scene.json` 与 `wave.motion.json`，使用 `tools/compile_scene.py --ems1 --all-views` 编译，再通过 `catalog.json` 注册。
-- **小智端点击事件与角色切换**：参考 `projects/xiaozhi_dafeiyu/overlay/main/display/emote_motion_display.cc` 中的 `TouchZone`（头 / 脸 / 躯干 / 下半身分区触发）与 `kRoleOptions`。
-- **当前限制（透明说明）**：通用的图形化角色导入与自动拆层工具仍在整理中；目前不同角色的分层结构、骨骼支点与动作映射仍需单独调校，`xiaozhi_dafeiyu` 内也保留了 `kMaxRoles = 3` 与部分角色别名硬编码，新增角色时需同步调整 `kRoleOptions`。
+- **方式 A · 单张正面立绘一键生成（推荐）**：使用 [`tools/quick_face/`](tools/quick_face/README.md)（支持浏览器 Web UI + 可选离线 MediaPipe 468 点定位 + 命令行一键出包），可从单张 PNG/JPEG 立绘直接生成带闭眼 / 笑眼 / 实时矢量口型 / 12 组标准动作 / 2.5D 跟随的 `.ems1` 包，并通过 `tools/quick_face/register_avatar.py` 一键注册到 `roster_showcase` 或 `xiaozhi_dafeiyu`（作为衣柜造型，无需修改 C++ `kRoleOptions`）：
+  ```sh
+  # 命令行一键出包并通过 portrait 门禁验收
+  python3 tools/quick_face/quick_face.py portrait.png -o my_avatar_portrait.ems1 --gate
+  # 或启动本地 Web UI 交互调校（默认 http://127.0.0.1:8765/）
+  python3 tools/quick_face/serve.py
+  ```
+- **方式 B · 从矢量 SVG 制作多视角角色**：参考 `examples/host-avatar-scene/tidewatch.scene.json` 与 `wave.motion.json`，使用 `tools/compile_scene.py --ems1 --all-views` 编译，再通过 `catalog.json` 注册。
+- **小智端点击事件与角色切换**：参考 `projects/xiaozhi_dafeiyu/overlay/main/display/emote_motion_display.cc` 中的 `TouchZone`（头 / 脸 / 躯干 / 下半身分区触发）与 `kRoleOptions`（当前保留 `kMaxRoles = 3` 顶层角色槽位；自定义 `.ems1` 建议通过 `register_avatar.py --target xiaozhi_dafeiyu` 作为衣柜造型接入，或按需扩展 `kRoleOptions`）。
 
 ---
 

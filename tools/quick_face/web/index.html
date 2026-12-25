@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Quick Face Studio · kinetic2d</title>
+  <link rel="stylesheet" href="/quick.css">
+</head>
+<body class="quick">
+  <header class="topbar">
+    <strong>Quick Face Studio</strong>
+    <span class="subtitle">单图立绘 → EMS1 眨眼口型包（ESP32-S31 / kinetic2d）</span>
+    <span id="mpBadge" class="badge">检测模式加载中…</span>
+  </header>
+
+  <main>
+    <nav class="toolbar">
+      <label class="file">选择立绘<input id="file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <label>角色 <select id="roles"><option value="">选择已有角色</option></select></label>
+      <label>动作预览 <select id="clipSelect"><option value="idle">idle</option></select></label>
+      <button id="save" disabled>保存并校验出包</button>
+      <a id="download" class="btn" download hidden>下载 EMS1</a>
+    </nav>
+
+    <div class="stage" id="drop">
+      <canvas id="stage" width="480" height="480" aria-label="角色实时预览及眼嘴定位"></canvas>
+      <p id="empty">把正面立绘（PNG / JPEG / WebP）拖到这里</p>
+    </div>
+
+    <div class="bar">
+      <label for="line">试听台词</label>
+      <audio id="line" controls loop preload="auto"></audio>
+      <label class="file secondary">更换语音<input id="speechFile" type="file" accept="audio/*"></label>
+      <span class="hint">提示：在画布上按住拖动可预览 2.5D 眼神/头部跟随</span>
+    </div>
+
+    <section id="inspection" hidden>
+      <div class="compare">
+        <figure id="sourceInspection" hidden>
+          <figcaption>原画标点 <small>青色 · 双眼，粉色 · 嘴</small></figcaption>
+          <canvas id="sourceFrame" width="300" height="300" aria-label="原画眼睛与嘴中心标点"></canvas>
+        </figure>
+        <figure>
+          <figcaption>中性实帧</figcaption>
+          <canvas id="restFrame" width="300" height="300"></canvas>
+        </figure>
+        <figure>
+          <figcaption>闭眼极值</figcaption>
+          <canvas id="eyeFrame" width="300" height="300"></canvas>
+        </figure>
+        <figure>
+          <figcaption>张嘴极值</figcaption>
+          <canvas id="lipFrame" width="300" height="300"></canvas>
+        </figure>
+      </div>
+
+      <div id="eyeControls">
+        <div class="row">
+          <label>修正 <select id="eyeSide"><option value="0">画面左眼</option><option value="1">画面右眼</option></select></label>
+          <label><input type="checkbox" id="protect">保留框内前发</label>
+          <label><input type="checkbox" id="brush">画笔保护前发</label>
+          <button id="undoStroke">撤销一笔</button>
+          <button id="hideEye">该眼被遮挡</button>
+        </div>
+        <p class="help">在闭眼图拖框调整双眼或保护前发；在原画标点图 / 中性实帧点击嘴中心可重新定位口型。</p>
+
+        <details>
+          <summary>局部精修（导出 / 导入 PNG 补丁）</summary>
+          <div class="row">
+            <select id="region">
+              <option value="0">左眼闭合</option>
+              <option value="1">右眼闭合</option>
+              <option value="mouth">无嘴底色</option>
+            </select>
+            <button id="crop">导出原画局部</button>
+            <label class="file secondary">导入修好的 PNG<input type="file" id="retouch" accept="image/png"></label>
+            <button id="clearPatch">恢复自动绘制</button>
+          </div>
+          <p class="help">请保持导出的原尺寸，透明区域保留自动绘制结果；调整眼框或嘴中心会重置对应修图。</p>
+        </details>
+      </div>
+    </section>
+
+    <p id="status" role="status"></p>
+  </main>
+
+  <script src="/quick.js"></script>
+  <script src="/face-edit.js"></script>
+</body>
+</html>

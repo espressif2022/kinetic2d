@@ -12,3 +12,11 @@ __pycache__/
 *.irisfw
 *.log
 /projects/.xiaozhi_dafeiyu/
+/tools/quick_face/build/
+/tools/quick_face/workspace/
+/tools/quick_face/mediapipe/vision_bundle.js
+/tools/quick_face/mediapipe/vision_wasm_internal.js
+/tools/quick_face/mediapipe/vision_wasm_internal.wasm
+/tools/quick_face/mediapipe/vision_wasm_nosimd_internal.js
+/tools/quick_face/mediapipe/vision_wasm_nosimd_internal.wasm
+/tools/quick_face/mediapipe/face_landmarker.task

@@ -1,0 +1,342 @@
+"""Unit, device-contract, portrait-gate, and HTTP security tests for tools/quick_face."""
+from __future__ import annotations
+
+import base64
+import http.client
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / 'tools'
+QF_DIR = TOOLS / 'quick_face'
+for p in (str(QF_DIR), str(TOOLS)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import avatar_ems1_gate
+import fetch_mediapipe
+import quick_face
+import register_avatar
+import serve
+
+
+def make_synthetic_portrait() -> tuple[Image.Image, list[list[float]]]:
+    """Create a clean 480x480 RGBA synthetic front portrait with crisp eyes & mouth."""
+    img = Image.new('RGBA', (480, 480), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    # Torso & shoulders
+    draw.rounded_rectangle((145, 290, 335, 455), radius=36, fill=(104, 134, 188, 255))
+    # Neck
+    draw.rectangle((222, 268, 258, 305), fill=(246, 214, 192, 255))
+    # Head
+    draw.ellipse((150, 96, 330, 282), fill=(252, 224, 204, 255))
+    # Hair cap (top bangs)
+    draw.chord((144, 82, 336, 200), start=180, end=360, fill=(58, 48, 72, 255))
+    # Eyes (clearly dark against skin)
+    for cx in (202, 278):
+        draw.ellipse((cx - 14, 178, cx + 14, 198), fill=(42, 34, 46, 255))
+        draw.ellipse((cx - 5, 182, cx + 1, 188), fill=(255, 255, 255, 255))
+    # Mouth line
+    draw.line((224, 238, 256, 238), fill=(132, 62, 66, 255), width=3)
+    return img, [[202.0, 188.0], [278.0, 188.0], [240.0, 244.0]]
+
+
+class QuickFaceAlgorithmTest(unittest.TestCase):
+    def setUp(self):
+        self.image, self.anchors = make_synthetic_portrait()
+
+    def test_large_eye_pair_and_blank_rejection(self):
+        self.assertIsNone(quick_face.large_eye_pair(Image.new('RGBA', (480, 480), 'white')))
+        detected = quick_face.large_eye_pair(self.image)
+        self.assertIsNotNone(detected)
+        self.assertEqual(len(detected), 3)
+        self.assertAlmostEqual(detected[0][0], 202, delta=12)
+        self.assertAlmostEqual(detected[1][0], 278, delta=12)
+        self.assertAlmostEqual(detected[0][1], 188, delta=12)
+        self.assertAlmostEqual(detected[2][1], 238, delta=8)
+
+    def test_refine_lip_and_eye_protection_bounds(self):
+        points = quick_face.refine_lip(self.image, self.anchors)
+        self.assertAlmostEqual(points[2][1], 238, delta=2)
+
+        line = [[196, 188], [208, 188]]
+        blink, boxes = quick_face.patches(self.image, points, strokes=[line])
+        self.assertEqual(blink.getpixel((202, 188))[3], 0)
+        self.assertGreater(blink.getpixel((278, 188))[3], 0)
+
+        happy, _ = quick_face.patches(self.image, points, boxes=boxes, smile=True)
+        self.assertGreater(happy.getpixel((202, 188))[3], 0)
+
+        with self.assertRaises(ValueError):
+            quick_face.patches(self.image, points, protect=boxes)
+        with self.assertRaises(ValueError):
+            quick_face.patches(self.image, points, strokes=[[[480, 10]]])
+
+    def test_retouch_patch_validation(self):
+        original = Image.new('RGBA', (15, 15), (255, 255, 255, 110))
+        buf = io.BytesIO()
+        Image.new('RGBA', (15, 15), 'red').save(buf, 'PNG')
+        data = {'0': base64.b64encode(buf.getvalue()).decode()}
+        changed = quick_face.refined_patch(original, data, '0')
+        self.assertEqual(changed.getpixel((7, 7)), (255, 0, 0, 110))
+        self.assertEqual(quick_face.refined_patch(original, data, '1'), original)
+        with self.assertRaises(ValueError):
+            quick_face.refined_patch(original.crop((0, 0, 5, 5)), data, '0')
+
+    def test_demo_wav_and_levels(self):
+        wav = quick_face.demo_line_wav()
+        self.assertTrue(wav.startswith(b'RIFF'))
+        levels = quick_face.demo_line_levels()
+        self.assertGreater(len(levels), 40)
+        self.assertGreater(max(levels), 0.7)
+        self.assertEqual(min(levels), 0.0)
+
+
+class QuickFacePipelineAndGateTest(unittest.TestCase):
+    def setUp(self):
+        self.image, self.anchors = make_synthetic_portrait()
+
+    def test_device_scene_contract_and_portrait_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            with patch.object(quick_face, 'PROJECTS', tmp_dir / 'projects'):
+                proj = quick_face.build_face(self.image, {'anchors': self.anchors, 'name': 'demo'})
+                d = quick_face.path_for(proj['id'])
+                scene = json.loads((d / 'avatar.scene.json').read_text(encoding='utf-8'))
+
+                # 1. Layer 0 defaults to idle with mouth_open == 0 (no silent lip movement).
+                self.assertEqual(scene['layers'][0]['action'], 'idle')
+                clips_by_id = {c['id']: c for c in scene['actions']}
+                self.assertEqual(scene['actions'][0]['id'], 'idle')
+                for clip_id in quick_face.PUBLIC_CLIPS:
+                    self.assertIn(clip_id, clips_by_id)
+                idle_mouth = next(t for t in clips_by_id['idle']['tracks'] if t['channel'] == 'mouth_open')
+                self.assertTrue(all(k[1] == 0.0 for k in idle_mouth['keys']))
+
+                # 2. press_react defaults to 0 and pointer_radius == 180.
+                ch_by_id = {c['id']: c for c in scene['channels']}
+                self.assertEqual(ch_by_id['press_react']['default'], 0.0)
+                for req_ch in ('eye_open', 'eye_smile', 'mouth_open', 'mouth_smile',
+                               'mouth_round', 'blush', 'head_y', 'roll', 'yaw', 'squash'):
+                    self.assertIn(req_ch, ch_by_id)
+                self.assertEqual(scene['portrait_mouth']['pointer_radius'], 180)
+                self.assertIn('cheeks', scene['portrait_mouth'])
+                self.assertEqual(len(scene['exclusive_groups']), 2)
+
+                # 3. Full ASan/UBSan C runtime portrait gate passes.
+                ems1 = d / 'front.ems1'
+                gate = avatar_ems1_gate.run_ems1_gate(ems1, mode='portrait')
+                self.assertTrue(gate['ok'], f'portrait gate failed: {gate}')
+                self.assertGreater(gate['skins'][0]['pointer_diff_px'], 0)
+
+                # 4. Negative check: removing exclusive_groups breaks portrait gate.
+                bad_scene = dict(scene, exclusive_groups=[])
+                bad_json = d / 'no_blink.scene.json'
+                bad_json.write_text(json.dumps(bad_scene), encoding='utf-8')
+                bad_ems1 = d / 'no_blink.ems1'
+                bad_ems1.write_bytes(quick_face.compile_scene_ems1(bad_json, all_views=True)[0])
+                self.assertTrue(avatar_ems1_gate.run_ems1_gate(bad_ems1, mode='scene')['ok'])
+                self.assertFalse(avatar_ems1_gate.run_ems1_gate(bad_ems1, mode='portrait')['ok'])
+
+                # 5. Editing mouth / hiding eye / publishing round-trips cleanly.
+                revised = quick_face.revise_eye({'id': proj['id'], 'mouth': [240, 236]})
+                hidden = quick_face.revise_eye({'id': revised['id'], 'eye': 0, 'hide': True})
+                self.assertNotEqual(hidden['id'], revised['id'])
+                saved = quick_face.publish(hidden['id'])
+                self.assertTrue(saved['saved'])
+
+    def test_small_face_clamps_mouth_open(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(quick_face, 'PROJECTS', Path(tmp) / 'projects'):
+                scale = 0.175
+                small = Image.new('RGBA', (480, 480), (0, 0, 0, 0))
+                small.paste(self.image.resize((84, 84), Image.Resampling.LANCZOS), (198, 198))
+                anchors = [[198 + x * scale, 198 + y * scale] for x, y in self.anchors]
+                proj = quick_face.build_face(small, {'anchors': anchors})
+                scene = json.loads((quick_face.path_for(proj['id']) / 'avatar.scene.json').read_text())
+                mouth = next(c for c in scene['channels'] if c['id'] == 'mouth_open')
+                talk = next(b for b in scene['bindings'] if b['channel'] == 'mouth_open')
+                eye_span = anchors[1][0] - anchors[0][0]
+                expected = max(0.32, eye_span / 30.0)
+                self.assertAlmostEqual(mouth['range'][1], expected, places=4)
+                self.assertAlmostEqual(talk['scale'], expected, places=4)
+
+    def test_cli_compile_and_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            src = tmp_dir / 'portrait.png'
+            out = tmp_dir / 'out_portrait.ems1'
+            self.image.save(src, 'PNG')
+            info = quick_face.compile_portrait_cli(src, out, run_gate=True)
+            self.assertTrue(out.is_file())
+            self.assertGreater(info['bytes'], 1024)
+            self.assertTrue(info['gate']['ok'])
+
+    @unittest.skipUnless(quick_face.FRAME_BIN.is_file(), 'build rig_frame for native rendering test')
+    def test_rig_frame_single_and_live_modes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            src = tmp_dir / 'portrait.png'
+            out = tmp_dir / 'out_portrait.ems1'
+            self.image.save(src, 'PNG')
+            quick_face.compile_portrait_cli(src, out, anchors=self.anchors)
+
+            # Single-frame PNG render
+            png_idle = quick_face.render_ems1_frame(out, clip='idle', ms=0, talk=0.0)
+            png_talk = quick_face.render_ems1_frame(out, clip='speak', ms=120, talk=0.95)
+            self.assertTrue(png_idle.startswith(b'\x89PNG'))
+            self.assertNotEqual(png_idle, png_talk)
+
+            # Live stdin/stdout streaming mode
+            with subprocess.Popen(
+                [str(quick_face.FRAME_BIN), str(out), '0', '0', '0', 'live'],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            ) as proc:
+                assert proc.stdin and proc.stdout
+                proc.stdin.write(b'240 240 0 0.0 40 0\n380 240 1 0.8 100 1\n')
+                proc.stdin.flush()
+                f1 = proc.stdout.read(480 * 480 * 2)
+                f2 = proc.stdout.read(480 * 480 * 2)
+                proc.stdin.close()
+                proc.wait(timeout=10)
+            self.assertEqual(proc.returncode, 0)
+            self.assertEqual(len(f1), 480 * 480 * 2)
+            self.assertEqual(len(f2), 480 * 480 * 2)
+            self.assertNotEqual(f1, f2)
+
+
+class RegisterAvatarTest(unittest.TestCase):
+    def test_register_roster_and_xiaozhi(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            dummy_ems1 = tmp_dir / 'sample.ems1'
+            dummy_ems1.write_bytes(b'EMS1' + b'\x00' * 128)
+
+            # Roster showcase target
+            roster_root = tmp_dir / 'roster_showcase'
+            (roster_root / 'assets').mkdir(parents=True)
+            shutil.copy2(ROOT / 'projects/roster_showcase/assets/catalog.json', roster_root / 'assets/catalog.json')
+            cat = register_avatar.register_roster_showcase(
+                dummy_ems1, 'test_hero', '测试角色', project_root=roster_root
+            )
+            doc = json.loads(cat.read_text(encoding='utf-8'))
+            entry = next(a for a in doc['avatars'] if a['avatar_id'] == 'test_hero')
+            self.assertEqual(entry['scene_file'], 'test_hero_portrait.ems1')
+            self.assertNotIn('scene_skin', entry)
+            self.assertTrue((roster_root / 'assets/test_hero_portrait.ems1').is_file())
+
+            # XiaoZhi outfit target
+            xz_root = tmp_dir / 'xiaozhi_dafeiyu'
+            (xz_root / 'assets/wardrobe').mkdir(parents=True)
+            shutil.copy2(
+                ROOT / 'projects/xiaozhi_dafeiyu/assets/wardrobe/catalog.json',
+                xz_root / 'assets/wardrobe/catalog.json',
+            )
+            cat2 = register_avatar.register_xiaozhi_outfit(
+                dummy_ems1, 'test_look', '测试造型', parent_role='dafeiyu', project_root=xz_root
+            )
+            doc2 = json.loads(cat2.read_text(encoding='utf-8'))
+            dfy = next(a for a in doc2['avatars'] if a['avatar_id'] == 'dafeiyu')
+            look = next(o for o in dfy['outfits'] if o['id'] == 'test_look')
+            self.assertEqual(look['scene_file'], 'test_look_portrait.ems1')
+            self.assertTrue((xz_root / 'assets/wardrobe/test_look_portrait.ems1').is_file())
+
+
+class QuickFaceServerSecurityTest(unittest.TestCase):
+    def test_http_endpoints_and_security(self):
+        img, anchors = make_synthetic_portrait()
+        buf = io.BytesIO()
+        img.save(buf, 'PNG')
+        b64_img = base64.b64encode(buf.getvalue()).decode('ascii')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(quick_face, 'PROJECTS', Path(tmp) / 'projects'):
+                httpd = serve.create_server('127.0.0.1', 0)
+                port = httpd.server_address[1]
+                t = threading.Thread(target=httpd.serve_forever, daemon=True)
+                t.start()
+                try:
+                    # 1. GET /api/config works and reports mediapipe_ready boolean
+                    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+                    conn.request('GET', '/api/config')
+                    r = conn.getresponse()
+                    self.assertEqual(r.status, 200)
+                    cfg = json.loads(r.read())
+                    self.assertIn('mediapipe_ready', cfg)
+                    self.assertIn('idle', cfg['clips'])
+
+                    # 2. Content-Type with charset parameter MUST be accepted
+                    conn.request(
+                        'POST',
+                        '/quick/list',
+                        body=b'{}',
+                        headers={'Content-Type': 'application/json; charset=utf-8'},
+                    )
+                    r = conn.getresponse()
+                    self.assertEqual(r.status, 200)
+                    self.assertEqual(json.loads(r.read()), [])
+
+                    # 3. Cross-origin request MUST be rejected with 403
+                    conn.request(
+                        'POST',
+                        '/quick/list',
+                        body=b'{}',
+                        headers={
+                            'Content-Type': 'application/json',
+                            'Origin': 'https://evil.example',
+                        },
+                    )
+                    r = conn.getresponse()
+                    self.assertEqual(r.status, 403)
+                    r.read()
+
+                    # 4. Path traversal MUST be rejected with 404
+                    for bad_path in ('/quick-files/../../etc/passwd', '/mediapipe/../README.md'):
+                        conn.request('GET', bad_path)
+                        r = conn.getresponse()
+                        self.assertEqual(r.status, 404)
+                        r.read()
+
+                    # 5. Full import -> download EMS1 -> pose render round-trip
+                    payload = json.dumps({'image': b64_img, 'anchors': anchors, 'name': 'http_demo'}).encode()
+                    conn.request('POST', '/quick/import', body=payload, headers={'Content-Type': 'application/json'})
+                    r = conn.getresponse()
+                    self.assertEqual(r.status, 200)
+                    proj = json.loads(r.read())
+
+                    conn.request('GET', f"/quick-files/{proj['id']}/front.ems1")
+                    r = conn.getresponse()
+                    self.assertEqual(r.status, 200)
+                    ems1_bytes = r.read()
+                    self.assertTrue(ems1_bytes.startswith(b'EMS1'))
+
+                    if quick_face.FRAME_BIN.is_file():
+                        pose_req = json.dumps({'id': proj['id'], 'clip': 'happy', 'ms': 400, 'talk': 0.5}).encode()
+                        conn.request('POST', '/quick/pose', body=pose_req, headers={'Content-Type': 'application/json'})
+                        r = conn.getresponse()
+                        self.assertEqual(r.status, 200)
+                        self.assertTrue(r.read().startswith(b'\x89PNG'))
+                    conn.close()
+                finally:
+                    httpd.shutdown()
+                    httpd.server_close()
+
+    def test_fetch_mediapipe_manifest(self):
+        self.assertEqual(len(fetch_mediapipe.ALL_EXPECTED), 6)
+        self.assertEqual(fetch_mediapipe.PKG_VERSION, '0.10.21')
+
+
+if __name__ == '__main__':
+    unittest.main()

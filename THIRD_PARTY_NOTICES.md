@@ -7,6 +7,7 @@
 - **`components/emote_motion/`**（Apache-2.0）：基于 `esp_emote_gfx`（commit `349c189a0335936def4759ff640843139c53530`）并内化了 Q8、UV、覆盖率、clip 修复与 Vector Puppet 的 nonzero 路径实现。详见 `components/emote_motion/NOTICE` 与 `components/emote_motion/upstream.json`（源码已内化，构建不依赖访问原仓库）。
 - **`projects/xiaozhi_dafeiyu/`**（MIT）：基于 [`78/xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32)，通过 `third_party/xiaozhi-esp32` 子模块引入，保留原 `LICENSE`。
 - **`projects/xiaozhi_dafeiyu/overlay/components/esp_display_present/`**（Apache-2.0）：来自 `espressif/esp-iot-solution`。
+- **`tools/quick_face/mediapipe/`**（Apache-2.0）：可选通过 `tools/quick_face/fetch_mediapipe.py` 按需下载的 Google MediaPipe Face Landmarker（`@mediapipe/tasks-vision@0.10.21` WASM 运行时与 `face_landmarker.task` float16 模型，Copyright The MediaPipe Authors），详见 `tools/quick_face/mediapipe/LICENSE` 与 `README.md`。
 
 ## 角色美术与 `.ems1` 演示资产（严禁用于商业用途）
 
