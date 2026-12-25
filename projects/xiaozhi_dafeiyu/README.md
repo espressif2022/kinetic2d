@@ -65,14 +65,34 @@
 ## 构建说明
 
 - **依赖环境**：ESP-IDF `7b9cc1ac79f865983f59bb8ff3ff43eb74ff1dbe`（ESP32-S31 preview，`emote_motion` 声明 `idf >= 6.2`）及 `esp-mosaico-vibe` 工作区。
-- **构建命令**（`sdkconfig.defaults.esp32s31` 锁定了 `CONFIG_LANGUAGE_ZH_CN=y`，使用 `scripts/build.py` 时务必传入 `--language zh-CN`）：
+
+在 Kinetic2D 仓库根目录执行以下命令。请使用 Git 克隆，GitHub 源码压缩包不包含子模块版本信息。
 
 ```sh
 export MOSAICO_VIBE_ROOT=/path/to/esp-mosaico-vibe
-python3 scripts/build.py espressif/esp-mosaico --language zh-CN
-# 或直接调用 idf.py：
-idf.py --preview -DMOSAICO_VIBE_ROOT="$MOSAICO_VIBE_ROOT" -B build build
+./projects/xiaozhi_dafeiyu/build.sh
 ```
+
+首次构建会自动初始化 `third_party/xiaozhi-esp32`。也可以提前执行
+`git submodule update --init -- third_party/xiaozhi-esp32`。
+构建脚本调用 ESP-IDF，默认目标为 ESP32-S31，语言为中文。固件、资源和
+`flash_args` 位于 `projects/xiaozhi_dafeiyu/build/`。
+
+### 维护上游与本地改动
+
+- 上游固定在 [78/xiaozhi-esp32 的 9f0dafb](https://github.com/78/xiaozhi-esp32/commit/9f0dafb2b802bcefcda95ade15c1da41d1f91e27)。该主线提交与首次导入前的 `4452bb5` 拥有相同的源码树。实际构建以主仓库 Git 索引中的子模块提交为准。
+- `patches/` 保存对上游已有文件的改动。四组补丁分别覆盖构建、角色接入、音频与协议、资源打包。每组直接基于同一上游提交生成，修改的文件互不重叠。
+- `overlay/` 仅保存新增文件。原 Wi-Fi 组件补丁位于 `overlay/patches/`，由 CMake 在配置阶段应用到组件副本。角色资源保留在 `assets/wardrobe/`。
+- 升级时先检出并暂存新的子模块提交，重新生成受影响的补丁，然后运行下列检查和完整构建。若 IDF 重新解析依赖，请核对生成目录内的 `dependencies.lock` 并将所需变更同步回来。
+
+```sh
+python3 projects/xiaozhi_dafeiyu/prepare.py
+python3 -m unittest discover -s projects/.xiaozhi_dafeiyu/scripts/tests -p test_build_default_assets.py
+```
+
+`prepare.py` 在临时目录导出上游提交，运行 `git apply --check`、应用补丁并复制新增文件。
+生成目录 `projects/.xiaozhi_dafeiyu/` 每次重建，仅保留依赖缓存与本地 `sdkconfig`。
+请在补丁和 overlay 中维护代码，直接编辑生成目录会丢失改动。子模块中的未提交修改不参与构建。
 
 `MOTION_RIG_DIRTY_ROWS` 默认关闭。设为 `ON` 后，用 460,800 字节 PSRAM 保存上一张成功提交的 480×480 RGB565 图像，仅向 presenter 复制变化行覆盖的矩形，静止帧跳过提交。TE 面板传输仍按整帧进行。动作时钟按实际经过的时间推进，包括低功耗刷新间隔。
 

@@ -48,8 +48,13 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
             /tmp/kinetic2d-host/test_turn projects/roster_showcase/assets/*_native.ems1
 
+      - name: Prepare XiaoZhi and verify clean upstream
+        run: |
+          python3 projects/xiaozhi_dafeiyu/prepare.py
+          test -z "$(git -C third_party/xiaozhi-esp32 status --porcelain)"
+
       - name: Run XiaoZhi asset packer unit tests
         run: |
           python3 -m unittest discover \
-            -s projects/xiaozhi_dafeiyu/scripts/tests \
+            -s projects/.xiaozhi_dafeiyu/scripts/tests \
             -p 'test_build_default_assets.py' -v

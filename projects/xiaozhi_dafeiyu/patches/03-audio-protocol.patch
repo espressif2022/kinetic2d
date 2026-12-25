@@ -1,0 +1,395 @@
+diff --git a/main/audio/audio_codec.h b/main/audio/audio_codec.h
+index a267dbb..b70485e 100644
+--- a/main/audio/audio_codec.h
++++ b/main/audio/audio_codec.h
+@@ -12,7 +12,7 @@
+ 
+ #include "board.h"
+ 
+-#define AUDIO_CODEC_DMA_DESC_NUM 6
++#define AUDIO_CODEC_DMA_DESC_NUM 8
+ #define AUDIO_CODEC_DMA_FRAME_NUM 240
+ 
+ // ESP-IDF 6 removed i2s_port_t and changed i2s_chan_config_t::id to an integer.
+diff --git a/main/audio/audio_service.cc b/main/audio/audio_service.cc
+index 358a094..d80e386 100644
+--- a/main/audio/audio_service.cc
++++ b/main/audio/audio_service.cc
+@@ -1,5 +1,9 @@
+ #include "audio_service.h"
++#include "board.h"
++#include "display.h"
++#include <esp_heap_caps.h>
+ #include <esp_log.h>
++#include <cmath>
+ #include <cstring>
+ 
+ #define RATE_CVT_CFG(_src_rate, _dest_rate, _channel)                                        \
+@@ -43,6 +47,12 @@ AudioService::~AudioService() {
+     if (output_resampler_ != nullptr) {
+         esp_ae_rate_cvt_close(output_resampler_);
+     }
++#if defined(MOTION_RIG_IRIS_VOICE_TEST) && MOTION_RIG_IRIS_VOICE_TEST
++    if (virtual_mic_buf_ != nullptr) {
++        heap_caps_free(virtual_mic_buf_);
++        virtual_mic_buf_ = nullptr;
++    }
++#endif
+ }
+ 
+ void AudioService::Initialize(AudioCodec* codec) {
+@@ -124,6 +134,44 @@ void AudioService::Start() {
+ 
+ #if CONFIG_USE_AUDIO_PROCESSOR
+     /* Start the audio input task */
++#if CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY
++    if (xTaskCreatePinnedToCoreWithCaps(
++            [](void* arg) {
++                AudioService* audio_service = (AudioService*)arg;
++                audio_service->AudioInputTask();
++                vTaskDeleteWithCaps(NULL);
++            },
++            "audio_input", 2048 * 3, this, 8, &audio_input_task_handle_, 0,
++            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
++        ESP_LOGW(TAG, "Failed to allocate audio_input stack in PSRAM, falling back to internal RAM");
++        xTaskCreatePinnedToCore(
++            [](void* arg) {
++                AudioService* audio_service = (AudioService*)arg;
++                audio_service->AudioInputTask();
++                vTaskDelete(NULL);
++            },
++            "audio_input", 2048 * 3, this, 8, &audio_input_task_handle_, 0);
++    }
++
++    /* Start the audio output task */
++    if (xTaskCreateWithCaps(
++            [](void* arg) {
++                AudioService* audio_service = (AudioService*)arg;
++                audio_service->AudioOutputTask();
++                vTaskDeleteWithCaps(NULL);
++            },
++            "audio_output", 2048 * 2, this, 7, &audio_output_task_handle_,
++            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
++        ESP_LOGW(TAG, "Failed to allocate audio_output stack in PSRAM, falling back to internal RAM");
++        xTaskCreate(
++            [](void* arg) {
++                AudioService* audio_service = (AudioService*)arg;
++                audio_service->AudioOutputTask();
++                vTaskDelete(NULL);
++            },
++            "audio_output", 2048 * 2, this, 7, &audio_output_task_handle_);
++    }
++#else
+     xTaskCreatePinnedToCore(
+         [](void* arg) {
+             AudioService* audio_service = (AudioService*)arg;
+@@ -139,7 +187,8 @@ void AudioService::Start() {
+             audio_service->AudioOutputTask();
+             vTaskDelete(NULL);
+         },
+-        "audio_output", 2048 * 2, this, 4, &audio_output_task_handle_);
++        "audio_output", 2048 * 2, this, 7, &audio_output_task_handle_);
++#endif
+ #else
+     /* Start the audio input task */
+     xTaskCreate(
+@@ -157,17 +206,37 @@ void AudioService::Start() {
+             audio_service->AudioOutputTask();
+             vTaskDelete(NULL);
+         },
+-        "audio_output", 2048, this, 4, &audio_output_task_handle_);
++        "audio_output", 2048, this, 7, &audio_output_task_handle_);
+ #endif
+ 
+-    /* Start the opus codec task */
++    /* Start the opus codec task (PSRAM stack keeps 24 KB internal SRAM free for Wi-Fi/UDP) */
++#if CONFIG_SPIRAM_ALLOW_STACK_EXTERNAL_MEMORY
++    if (xTaskCreateWithCaps(
++            [](void* arg) {
++                AudioService* audio_service = (AudioService*)arg;
++                audio_service->OpusCodecTask();
++                vTaskDeleteWithCaps(NULL);
++            },
++            "opus_codec", 2048 * 12, this, 6, &opus_codec_task_handle_,
++            MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
++        ESP_LOGW(TAG, "Failed to allocate opus_codec stack in PSRAM, falling back to internal RAM");
++        xTaskCreate(
++            [](void* arg) {
++                AudioService* audio_service = (AudioService*)arg;
++                audio_service->OpusCodecTask();
++                vTaskDelete(NULL);
++            },
++            "opus_codec", 2048 * 12, this, 6, &opus_codec_task_handle_);
++    }
++#else
+     xTaskCreate(
+         [](void* arg) {
+             AudioService* audio_service = (AudioService*)arg;
+             audio_service->OpusCodecTask();
+             vTaskDelete(NULL);
+         },
+-        "opus_codec", 2048 * 12, this, 2, &opus_codec_task_handle_);
++        "opus_codec", 2048 * 12, this, 6, &opus_codec_task_handle_);
++#endif
+ }
+ 
+ void AudioService::Stop() {
+@@ -225,6 +294,14 @@ bool AudioService::ReadAudioData(std::vector<int16_t>& data, int sample_rate, in
+     }
+ 
+     /* Update the last input time */
++#if defined(MOTION_RIG_IRIS_VOICE_TEST) && MOTION_RIG_IRIS_VOICE_TEST
++    if (sample_rate == 16000 &&
++        PopVirtualMicPcm(data.data(), static_cast<size_t>(samples), codec_->input_channels())) {
++        last_input_time_ = std::chrono::steady_clock::now();
++        debug_statistics_.input_count++;
++        return true;
++    }
++#endif
+     last_input_time_ = std::chrono::steady_clock::now();
+     debug_statistics_.input_count++;
+ 
+@@ -239,6 +316,74 @@ bool AudioService::ReadAudioData(std::vector<int16_t>& data, int sample_rate, in
+     return true;
+ }
+ 
++#if defined(MOTION_RIG_IRIS_VOICE_TEST) && MOTION_RIG_IRIS_VOICE_TEST
++void AudioService::InjectVirtualMicPcm(const int16_t* samples, size_t count, bool clear_first) {
++    if (samples == nullptr && !clear_first) {
++        return;
++    }
++    std::lock_guard<std::mutex> lock(virtual_mic_mutex_);
++    if (virtual_mic_buf_ == nullptr) {
++        virtual_mic_buf_ = static_cast<int16_t*>(
++            heap_caps_malloc(kVirtualMicMaxSamples * sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
++        if (virtual_mic_buf_ == nullptr) {
++            ESP_LOGE(TAG, "Failed to allocate PSRAM virtual mic buffer");
++            return;
++        }
++    }
++    if (clear_first) {
++        virtual_mic_head_ = 0;
++        virtual_mic_tail_ = 0;
++        virtual_mic_count_ = 0;
++    }
++    if (samples == nullptr || count == 0) {
++        return;
++    }
++    for (size_t i = 0; i < count; ++i) {
++        if (virtual_mic_count_ >= kVirtualMicMaxSamples) {
++            virtual_mic_head_ = (virtual_mic_head_ + 1) % kVirtualMicMaxSamples;
++            --virtual_mic_count_;
++        }
++        virtual_mic_buf_[virtual_mic_tail_] = samples[i];
++        virtual_mic_tail_ = (virtual_mic_tail_ + 1) % kVirtualMicMaxSamples;
++        ++virtual_mic_count_;
++    }
++}
++
++void AudioService::ClearVirtualMicPcm() {
++    std::lock_guard<std::mutex> lock(virtual_mic_mutex_);
++    virtual_mic_head_ = 0;
++    virtual_mic_tail_ = 0;
++    virtual_mic_count_ = 0;
++}
++
++size_t AudioService::GetVirtualMicBufferedSamples() const {
++    std::lock_guard<std::mutex> lock(virtual_mic_mutex_);
++    return virtual_mic_count_;
++}
++
++bool AudioService::PopVirtualMicPcm(int16_t* dest, size_t samples, int channels) {
++    if (dest == nullptr || samples == 0 || channels <= 0) {
++        return false;
++    }
++    std::lock_guard<std::mutex> lock(virtual_mic_mutex_);
++    if (virtual_mic_buf_ == nullptr || virtual_mic_count_ == 0) {
++        return false;
++    }
++    for (size_t i = 0; i < samples; ++i) {
++        int16_t s = 0;
++        if (virtual_mic_count_ > 0) {
++            s = virtual_mic_buf_[virtual_mic_head_];
++            virtual_mic_head_ = (virtual_mic_head_ + 1) % kVirtualMicMaxSamples;
++            --virtual_mic_count_;
++        }
++        for (int ch = 0; ch < channels; ++ch) {
++            dest[i * channels + ch] = s;
++        }
++    }
++    return true;
++}
++#endif
++
+ void AudioService::AudioInputTask() {
+     constexpr EventBits_t kAudioInputActiveBits = AS_EVENT_AUDIO_TESTING_RUNNING |
+                                                   AS_EVENT_WAKE_WORD_RUNNING |
+@@ -348,6 +493,23 @@ void AudioService::AudioOutputTask() {
+             callbacks_.on_playback_progress(task.playback_id, task.media_position_ms);
+         }
+ 
++        if (auto* display = Board::GetInstance().GetDisplay(); display != nullptr) {
++            float talk_level = 0.0f;
++            if (!task.pcm.empty()) {
++                uint64_t sum_sq = 0;
++                for (int16_t s : task.pcm) {
++                    const int32_t v = static_cast<int32_t>(s);
++                    sum_sq += static_cast<uint64_t>(v * v);
++                }
++                const float rms = std::sqrt(static_cast<float>(sum_sq) /
++                                            static_cast<float>(task.pcm.size()));
++                // Noise gate at ~300/32768, full mouth opening around ~5500/32768
++                const float norm = (rms - 300.0f) / 5200.0f;
++                talk_level = (norm <= 0.0f) ? 0.0f : (norm >= 1.0f ? 1.0f : norm);
++            }
++            display->SetTalkLevel(talk_level);
++        }
++
+         codec_->OutputData(task.pcm);
+ 
+         /* Update the last output time */
+@@ -371,6 +533,9 @@ void AudioService::AudioOutputTask() {
+         lock.unlock();
+ 
+         if (notify_drained && callbacks_.on_playback_drained) {
++            if (auto* display = Board::GetInstance().GetDisplay(); display != nullptr) {
++                display->SetTalkLevel(0.0f);
++            }
+             callbacks_.on_playback_drained();
+         }
+     }
+diff --git a/main/audio/audio_service.h b/main/audio/audio_service.h
+index b79d033..a1c7e0f 100644
+--- a/main/audio/audio_service.h
++++ b/main/audio/audio_service.h
+@@ -39,7 +39,7 @@
+ 
+ #define OPUS_FRAME_DURATION_MS 60
+ #define MAX_ENCODE_TASKS_IN_QUEUE 2
+-#define MAX_PLAYBACK_TASKS_IN_QUEUE 2
++#define MAX_PLAYBACK_TASKS_IN_QUEUE 5
+ #define MAX_DECODE_PACKETS_IN_QUEUE (1200 / OPUS_FRAME_DURATION_MS)
+ #define MAX_SEND_PACKETS_IN_QUEUE (2400 / OPUS_FRAME_DURATION_MS)
+ #define AUDIO_TESTING_MAX_DURATION_MS 10000
+@@ -148,6 +148,12 @@ public:
+     bool ReadAudioData(std::vector<int16_t>& data, int sample_rate, int samples);
+     void ResetDecoder();
+     void SetModelsList(srmodel_list_t* models_list);
++#if defined(MOTION_RIG_IRIS_VOICE_TEST) && MOTION_RIG_IRIS_VOICE_TEST
++    void InjectVirtualMicPcm(const int16_t* samples, size_t count, bool clear_first = false);
++    void ClearVirtualMicPcm();
++    size_t GetVirtualMicBufferedSamples() const;
++    const DebugStatistics& GetDebugStatistics() const { return debug_statistics_; }
++#endif
+ 
+ private:
+     AudioCodec* codec_ = nullptr;
+@@ -221,6 +227,15 @@ private:
+     void CheckAndUpdateAudioPowerState();
+     bool IsPlaybackDrainedLocked() const;
+     bool MarkPlaybackDrainedLocked();
++#if defined(MOTION_RIG_IRIS_VOICE_TEST) && MOTION_RIG_IRIS_VOICE_TEST
++    static constexpr size_t kVirtualMicMaxSamples = 16000 * 16;  // 16s @ 16kHz mono
++    mutable std::mutex virtual_mic_mutex_;
++    int16_t* virtual_mic_buf_ = nullptr;
++    size_t virtual_mic_head_ = 0;
++    size_t virtual_mic_tail_ = 0;
++    size_t virtual_mic_count_ = 0;
++    bool PopVirtualMicPcm(int16_t* dest, size_t samples, int channels);
++#endif
+ };
+ 
+ #endif
+diff --git a/main/audio/engines/afe_audio_engine.cc b/main/audio/engines/afe_audio_engine.cc
+index e245876..bceea58 100644
+--- a/main/audio/engines/afe_audio_engine.cc
++++ b/main/audio/engines/afe_audio_engine.cc
+@@ -231,7 +231,7 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
+             engine->ProcessingTask();
+             vTaskDelete(nullptr);
+         },
+-        "audio_afe", kProcessingTaskStackSize, this, 3, processing_task_stack_,
++        "audio_afe", kProcessingTaskStackSize, this, 4, processing_task_stack_,
+         processing_task_buffer_);
+     if (processing_task_ == nullptr) {
+         ESP_LOGE(TAG, "Failed to create AFE processing task, internal free=%u largest=%u",
+diff --git a/main/protocols/mqtt_protocol.cc b/main/protocols/mqtt_protocol.cc
+index 8594be2..9c659dc 100644
+--- a/main/protocols/mqtt_protocol.cc
++++ b/main/protocols/mqtt_protocol.cc
+@@ -28,7 +28,8 @@ MqttProtocol::MqttProtocol() {
+                     ESP_LOGI(TAG, "Reconnecting to MQTT server");
+                     auto alive = protocol->alive_;  // Capture alive flag
+                     app.Schedule([protocol, alive]() {
+-                        if (*alive) {
++                        if (*alive && (protocol->network_changed_ || !protocol->mqtt_ ||
++                                       !protocol->mqtt_->IsConnected())) {
+                             protocol->StartMqttClient(false);
+                         }
+                     });
+@@ -80,6 +81,18 @@ MqttProtocol::~MqttProtocol() {
+ 
+ bool MqttProtocol::Start() { return StartMqttClient(false); }
+ 
++void MqttProtocol::NetworkLost() {
++    network_changed_ = true;
++}
++
++void MqttProtocol::NetworkRestored() {
++    if (network_changed_ && reconnect_timer_ != nullptr) {
++        constexpr uint64_t kReconnectAfterIpUs = 1000 * 1000;
++        esp_timer_stop(reconnect_timer_);
++        esp_timer_start_once(reconnect_timer_, kReconnectAfterIpUs);
++    }
++}
++
+ bool MqttProtocol::StartMqttClient(bool report_error) {
+     if (mqtt_ != nullptr) {
+         ESP_LOGW(TAG, "Mqtt client already started");
+@@ -194,6 +207,7 @@ bool MqttProtocol::StartMqttClient(bool report_error) {
+         return false;
+     }
+ 
++    network_changed_ = false;
+     ESP_LOGI(TAG, "Connected to endpoint");
+     return true;
+ }
+@@ -286,7 +300,7 @@ void MqttProtocol::CloseAudioChannel(bool send_goodbye) {
+ }
+ 
+ bool MqttProtocol::OpenAudioChannel() {
+-    if (mqtt_ == nullptr || !mqtt_->IsConnected()) {
++    if (network_changed_ || mqtt_ == nullptr || !mqtt_->IsConnected()) {
+         ESP_LOGI(TAG, "MQTT is not connected, try to connect now");
+         if (!StartMqttClient(true)) {
+             return false;
+diff --git a/main/protocols/mqtt_protocol.h b/main/protocols/mqtt_protocol.h
+index bbaee09..ca84a76 100644
+--- a/main/protocols/mqtt_protocol.h
++++ b/main/protocols/mqtt_protocol.h
+@@ -33,9 +33,12 @@ public:
+     bool OpenAudioChannel() override;
+     void CloseAudioChannel(bool send_goodbye = true) override;
+     bool IsAudioChannelOpened() const override;
++    void NetworkLost() override;
++    void NetworkRestored() override;
+     void ProcessPending() override;
+ 
+ private:
++    bool network_changed_ = false;  // Owned by the application task.
+     // Alive flag for safe scheduled callbacks - set to false in destructor
+     std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+ 
+diff --git a/main/protocols/protocol.h b/main/protocols/protocol.h
+index b14dbde..37809d7 100644
+--- a/main/protocols/protocol.h
++++ b/main/protocols/protocol.h
+@@ -64,6 +64,8 @@ public:
+     virtual void CloseAudioChannel(bool send_goodbye = true) = 0;
+     virtual bool IsAudioChannelOpened() const = 0;
+     virtual bool SendAudio(std::unique_ptr<AudioStreamPacket> packet) = 0;
++    virtual void NetworkLost() {}
++    virtual void NetworkRestored() {}
+     // Called in the existing application/network-send context, never a timer callback.
+     virtual void ProcessPending() {}
+     virtual void SendWakeWordDetected(const std::string& wake_word);

@@ -1,0 +1,938 @@
+diff --git a/main/application.cc b/main/application.cc
+index 300a36c..9e3de1a 100644
+--- a/main/application.cc
++++ b/main/application.cc
+@@ -216,14 +216,14 @@ void Application::Run() {
+                   Lang::Sounds::OGG_EXCLAMATION);
+         }
+ 
+-        if (bits & MAIN_EVENT_NETWORK_CONNECTED) {
+-            HandleNetworkConnectedEvent();
+-        }
+-
+         if (bits & MAIN_EVENT_NETWORK_DISCONNECTED) {
+             HandleNetworkDisconnectedEvent();
+         }
+ 
++        if (bits & MAIN_EVENT_NETWORK_CONNECTED) {
++            HandleNetworkConnectedEvent();
++        }
++
+         if (bits & MAIN_EVENT_ACTIVATION_DONE) {
+             HandleActivationDoneEvent();
+         }
+@@ -281,6 +281,7 @@ void Application::Run() {
+ 
+         if (bits & MAIN_EVENT_VAD_CHANGE) {
+             if (GetDeviceState() == kDeviceStateListening) {
++                listening_idle_ticks_ = 0;
+                 auto led = Board::GetInstance().GetLed();
+                 led->OnStateChanged();
+             }
+@@ -297,6 +298,21 @@ void Application::Run() {
+ 
+         if (bits & MAIN_EVENT_CLOCK_TICK) {
+             clock_ticks_++;
++            if (GetDeviceState() == kDeviceStateListening) {
++                if (audio_service_.IsVoiceDetected()) {
++                    listening_idle_ticks_ = 0;
++                } else if (++listening_idle_ticks_ >= 15) {
++                    ESP_LOGI(TAG, "Listening silence timeout (15s), returning to idle");
++                    listening_idle_ticks_ = 0;
++                    if (protocol_ && protocol_->IsAudioChannelOpened()) {
++                        protocol_->CloseAudioChannel();
++                    } else {
++                        SetDeviceState(kDeviceStateIdle);
++                    }
++                }
++            } else {
++                listening_idle_ticks_ = 0;
++            }
+             auto display = Board::GetInstance().GetDisplay();
+             display->UpdateStatusBar();
+ 
+@@ -336,6 +352,9 @@ void Application::HandleNetworkConnectedEvent() {
+             "activation", 4096 * 2, this, 2, &activation_task_handle_);
+     }
+ 
++    if (state == kDeviceStateIdle && protocol_) {
++        protocol_->NetworkRestored();
++    }
+     // Update the status bar immediately to show the network state
+     auto display = Board::GetInstance().GetDisplay();
+     display->UpdateStatusBar(true);
+@@ -347,10 +366,15 @@ void Application::HandleNetworkDisconnectedEvent() {
+     if (state == kDeviceStateNotifying) {
+         StopNotification();
+     }
+-    if (state == kDeviceStateConnecting || state == kDeviceStateListening ||
+-        state == kDeviceStateSpeaking) {
++    if (protocol_ && (state == kDeviceStateIdle || state == kDeviceStateConnecting ||
++                      state == kDeviceStateListening || state == kDeviceStateSpeaking ||
++                      state == kDeviceStateNotifying)) {
++        protocol_->NetworkLost();
++    }
++    if (protocol_ && (state == kDeviceStateConnecting || state == kDeviceStateListening ||
++                      state == kDeviceStateSpeaking)) {
+         ESP_LOGI(TAG, "Closing audio channel due to network disconnection");
+-        protocol_->CloseAudioChannel();
++        protocol_->CloseAudioChannel(false);
+     }
+ 
+     // Update the status bar immediately to show the network state
+@@ -609,8 +633,10 @@ void Application::InitializeProtocol() {
+     protocol_->OnAudioChannelClosed([this, &board]() {
+         board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
+         Schedule([this]() {
+-            auto display = Board::GetInstance().GetDisplay();
+-            display->SetChatMessage("system", "");
++            if (last_error_message_.empty()) {
++                auto display = Board::GetInstance().GetDisplay();
++                display->SetChatMessage("system", "");
++            }
+             SetDeviceState(kDeviceStateIdle);
+         });
+     });
+@@ -1033,6 +1059,7 @@ void Application::ContinueWakeWordInvoke(const std::string& wake_word) {
+ void Application::HandleStateChangedEvent() {
+     DeviceState new_state = state_machine_.GetState();
+     clock_ticks_ = 0;
++    listening_idle_ticks_ = 0;
+     // Any state change invalidates a pending deferred listening start;
+     // the Listening case below re-arms it when needed.
+     pending_listening_start_ = false;
+@@ -1058,6 +1085,7 @@ void Application::HandleStateChangedEvent() {
+             audio_service_.EnableWakeWordDetection(true);
+             break;
+         case kDeviceStateConnecting:
++            last_error_message_.clear();
+             display->SetStatus(Lang::Strings::CONNECTING);
+             display->SetEmotion("neutral");
+             display->SetChatMessage("system", "");
+diff --git a/main/application.h b/main/application.h
+index 866c2a7..7696232 100644
+--- a/main/application.h
++++ b/main/application.h
+@@ -158,6 +158,7 @@ private:
+     bool play_popup_on_listening_ = false;  // Flag to play popup sound after state changes to listening
+     bool pending_listening_start_ = false;  // Waiting for playback to drain before starting listening (auto mode)
+     int clock_ticks_ = 0;
++    int listening_idle_ticks_ = 0;
+     TaskHandle_t activation_task_handle_ = nullptr;
+ 
+ 
+diff --git a/main/assets.cc b/main/assets.cc
+index aff9540..dc58e47 100644
+--- a/main/assets.cc
++++ b/main/assets.cc
+@@ -6,6 +6,9 @@
+ #include "lvgl_theme.h"
+ #if HAVE_LVGL
+ #include <spi_flash_mmap.h>
++#if CONFIG_BOARD_TYPE_ESP_MOSAICO && CONFIG_IDF_TARGET_ESP32S31
++#include "display/lvgl_display/paged_font.h"
++#endif
+ #endif
+ 
+ #include <esp_heap_caps.h>
+@@ -55,10 +58,12 @@ bool Assets::Apply(bool refresh_display_theme) {
+ }
+ 
+ bool Assets::InitializePartition() {
++    std::lock_guard lock(asset_mapping_mutex_);
+     return strategy_ ? strategy_->InitializePartition(this) : false;
+ }
+ 
+ void Assets::UnApplyPartition() {
++    std::lock_guard lock(asset_mapping_mutex_);
+     UseBuiltInTextFontCapability();
+     if (strategy_) {
+         strategy_->UnApplyPartition(this);
+@@ -87,6 +92,22 @@ bool Assets::GetAssetData(const std::string& name, void*& ptr, size_t& size) {
+     return strategy_ ? strategy_->GetAssetData(this, name, ptr, size) : false;
+ }
+ 
++bool Assets::CopyAssetData(const std::string& name, size_t max_size, void*& ptr, size_t& size) {
++    std::lock_guard lock(asset_mapping_mutex_);
++    void* source = nullptr;
++    size = 0;
++    ptr = nullptr;
++    if (!GetAssetData(name, source, size) || !source || !size || size > max_size) {
++        return false;
++    }
++    ptr = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
++    if (!ptr) {
++        return false;
++    }
++    std::memcpy(ptr, source, size);
++    return true;
++}
++
+ bool Assets::LoadSrmodelsFromIndex(Assets* assets, cJSON* root) {
+     void* ptr = nullptr;
+     size_t size = 0;
+@@ -294,11 +315,22 @@ bool Assets::LvglStrategy::Apply(Assets* assets, bool refresh_display_theme) {
+     auto dark_theme = theme_manager.GetTheme("dark");
+ 
+     cJSON* font = cJSON_GetObjectItem(root.get(), "text_font");
++#if CONFIG_BOARD_TYPE_ESP_MOSAICO && CONFIG_IDF_TARGET_ESP32S31
++    bool paged = !font;
++    if (paged) font = cJSON_GetObjectItem(root.get(), "text_font_fcz1");
++#endif
+     if (cJSON_IsString(font)) {
+         std::string fonts_text_file = font->valuestring;
+         if (assets->GetAssetData(fonts_text_file, ptr, size)) {
++#if CONFIG_BOARD_TYPE_ESP_MOSAICO && CONFIG_IDF_TARGET_ESP32S31
++            auto text_font = paged ? PagedFont::Load(ptr, size) : std::make_shared<LvglCBinFont>(ptr);
++            if (paged && text_font)
++                ESP_LOGI(TAG, "FCZ1 validated: %u bytes, %u-byte PSRAM glyph cache",
++                         unsigned(size), unsigned(sizeof(FontPages)));
++#else
+             auto text_font = std::make_shared<LvglCBinFont>(ptr);
+-            if (text_font->font() == nullptr || !display->SetTextFont(text_font)) {
++#endif
++            if (!text_font || text_font->font() == nullptr || !display->SetTextFont(text_font)) {
+                 ESP_LOGW(TAG, "Ignoring invalid text font asset %s", fonts_text_file.c_str());
+             } else {
+                 assets->DisableTextFontGlyphPush();
+diff --git a/main/assets.h b/main/assets.h
+index 7b8a2e8..91d8c90 100644
+--- a/main/assets.h
++++ b/main/assets.h
+@@ -3,6 +3,7 @@
+ 
+ #include <functional>
+ #include <memory>
++#include <mutex>
+ #include <string>
+ 
+ #include <esp_partition.h>
+@@ -40,6 +41,8 @@ public:
+                   std::function<void(int progress, size_t speed)> progress_callback);
+     bool Apply(bool refresh_display_theme = true);
+     bool GetAssetData(const std::string& name, void*& ptr, size_t& size);
++    // The caller owns this PSRAM copy even when the assets partition is updated.
++    bool CopyAssetData(const std::string& name, size_t max_size, void*& ptr, size_t& size);
+ 
+     inline bool partition_valid() const { return partition_valid_; }
+     inline std::string default_assets_url() const { return default_assets_url_; }
+@@ -56,6 +59,7 @@ private:
+     static bool LoadSrmodelsFromIndex(Assets* assets, cJSON* root = nullptr);
+     void UseBuiltInTextFontCapability();
+     void DisableTextFontGlyphPush();
++    std::mutex asset_mapping_mutex_;
+ 
+     class AssetStrategy {
+     public:
+diff --git a/main/boards/espressif/esp-mosaico/config.h b/main/boards/espressif/esp-mosaico/config.h
+index 336bfcb..53e6b7a 100644
+--- a/main/boards/espressif/esp-mosaico/config.h
++++ b/main/boards/espressif/esp-mosaico/config.h
+@@ -39,6 +39,9 @@
+ #define DISPLAY_QSPI_D1 GPIO_NUM_51
+ #define DISPLAY_QSPI_D2 GPIO_NUM_35
+ #define DISPLAY_QSPI_D3 GPIO_NUM_9
++#define DISPLAY_TE_GPIO GPIO_NUM_43
++#define DISPLAY_QSPI_PCLK_HZ (40 * 1000 * 1000)
++#define DISPLAY_QSPI_DATA_LINES 4
+ 
+ #define DISPLAY_WIDTH 480
+ #define DISPLAY_HEIGHT 480
+diff --git a/main/boards/espressif/esp-mosaico/esp_mosaico.cc b/main/boards/espressif/esp-mosaico/esp_mosaico.cc
+index 6ec7ede..d54be40 100644
+--- a/main/boards/espressif/esp-mosaico/esp_mosaico.cc
++++ b/main/boards/espressif/esp-mosaico/esp_mosaico.cc
+@@ -4,30 +4,39 @@
+ #include "button.h"
+ #include "codecs/es8311_audio_codec.h"
+ #include "config.h"
+-#include "display/lcd_display.h"
++#include "display/emote_motion_display.h"
+ #include "esp_lcd_co5300.h"
+ #include "esp_lcd_touch_cst9220.h"
+ #include "esp_video.h"
+ #include "i2c_bus.h"
+ #include "led/gpio_led.h"
+-#include "lvgl_theme.h"
+ #include "mcp_server.h"
++#include "mosaico_shared.h"
+ #include "settings.h"
+ #include "wifi_board.h"
+ 
++#include <cJSON.h>
+ #include <driver/gpio.h>
+ #include <driver/i2c_master.h>
+ #include <driver/spi_master.h>
+ #include <esp_check.h>
+ #include <esp_efuse.h>
+ #include <esp_efuse_table.h>
++#include <esp_heap_caps.h>
++#include <esp_iris.h>
+ #include <esp_log.h>
+-#include <esp_lvgl_port.h>
+ #include <freertos/FreeRTOS.h>
+ #include <freertos/task.h>
++#if defined(MOTION_RIG_IRIS_VOICE_TEST) && MOTION_RIG_IRIS_VOICE_TEST
++#include <freertos/semphr.h>
++#include <mutex>
++#endif
+ #include <hal/usb_serial_jtag_ll.h>
++#include <mbedtls/platform_util.h>
++#include <ssid_manager.h>
+ 
+ #include <cstring>
++#include <string>
+ 
+ #define TAG "EspMosaico"
+ #define LCD_OPCODE_WRITE_CMD (0x02ULL)
+@@ -152,27 +161,9 @@ private:
+     Display* display_;
+ };
+ 
+-class MosaicoDisplay : public SpiLcdDisplay {
++class MosaicoDisplay : public EmoteMotionDisplay {
+ public:
+-    using SpiLcdDisplay::SpiLcdDisplay;
+-
+-    void SetupUI() override {
+-        SpiLcdDisplay::SetupUI();
+-
+-        // Use dark on a fresh device, while preserving a user-selected theme.
+-        Settings settings("display", false);
+-        if (settings.GetString("theme").empty()) {
+-            auto* dark_theme = LvglThemeManager::GetInstance().GetTheme("dark");
+-            if (dark_theme != nullptr) {
+-                SetTheme(dark_theme);
+-            }
+-        }
+-
+-        DisplayLockGuard lock(this);
+-        // Keep Wi-Fi, mute, and battery icons within the rounded-screen safe area.
+-        lv_obj_set_style_pad_left(top_bar_, DISPLAY_TOP_BAR_HORIZONTAL_INSET, 0);
+-        lv_obj_set_style_pad_right(top_bar_, DISPLAY_TOP_BAR_HORIZONTAL_INSET, 0);
+-    }
++    using EmoteMotionDisplay::EmoteMotionDisplay;
+ };
+ 
+ class EspMosaicoBoard : public WifiBoard {
+@@ -186,7 +177,6 @@ private:
+     MosaicoBacklight* backlight_ = nullptr;
+     esp_lcd_touch_handle_t touch_ = nullptr;
+     esp_lcd_panel_io_handle_t touch_io_ = nullptr;
+-    lv_indev_t* touch_indev_ = nullptr;
+     EspVideo* camera_ = nullptr;
+     bq27220_handle_t battery_ = nullptr;
+ 
+@@ -305,6 +295,8 @@ private:
+     }
+ 
+     void InitializeDisplay() {
++        constexpr uint32_t kInternalDmaCaps = MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA;
++        const size_t dma_before = heap_caps_get_free_size(kInternalDmaCaps);
+         const gpio_num_t sclk = IsV1_0() ? DISPLAY_QSPI_SCLK_V1_0 : DISPLAY_QSPI_SCLK_V1_2;
+         const gpio_num_t reset = IsV1_0() ? DISPLAY_QSPI_RST_V1_0 : DISPLAY_QSPI_RST_V1_2;
+         const spi_bus_config_t bus_config = {
+@@ -327,8 +319,9 @@ private:
+             .cs_gpio_num = DISPLAY_QSPI_CS,
+             .dc_gpio_num = GPIO_NUM_NC,
+             .spi_mode = 0,
+-            .pclk_hz = 40 * 1000 * 1000,
+-            .trans_queue_depth = 10,
++            .pclk_hz = DISPLAY_QSPI_PCLK_HZ,
++            // 480x480 RGB565 (460,800 B) splits into 15 chunks at S31's 32,767 B SPI DMA cap.
++            .trans_queue_depth = 16,
+             .lcd_cmd_bits = 32,
+             .lcd_param_bits = 8,
+             .flags = {.quad_mode = true, .psram_dma_direct = true},
+@@ -352,10 +345,21 @@ private:
+         ESP_ERROR_CHECK(esp_lcd_panel_init(panel));
+         ESP_ERROR_CHECK(esp_lcd_panel_mirror(panel, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y));
+         ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
++        ESP_LOGI(TAG, "LCD panel: internal DMA free %zu -> %zu B, largest block %zu B", dma_before,
++                 heap_caps_get_free_size(kInternalDmaCaps),
++                 heap_caps_get_largest_free_block(kInternalDmaCaps));
+ 
+-        display_ = new MosaicoDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
+-                                      DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X,
+-                                      DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
++        display_ = new MosaicoDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT);
++        display_->SetTeSyncConfig(DISPLAY_TE_GPIO, DISPLAY_QSPI_PCLK_HZ, DISPLAY_QSPI_DATA_LINES);
++        display_->SetLongPressCallback([]() {
++            auto& app = Application::GetInstance();
++            app.Schedule([&app]() {
++                if (app.GetDeviceState() == kDeviceStateStarting) {
++                    return;
++                }
++                app.ToggleChatState();
++            });
++        });
+         backlight_ = new MosaicoBacklight(panel_io, display_);
+         backlight_->RestoreBrightness();
+     }
+@@ -393,11 +397,9 @@ private:
+             touch_io_ = nullptr;
+             return;
+         }
+-        const lvgl_port_touch_cfg_t port_config = {
+-            .disp = lv_display_get_default(),
+-            .handle = touch_,
+-        };
+-        touch_indev_ = lvgl_port_add_touch(&port_config);
++        if (display_ != nullptr) {
++            display_->SetTouchHandle(touch_);
++        }
+     }
+ 
+     void InitializeCameraI2c() {
+@@ -500,11 +502,189 @@ private:
+     }
+ 
+     void InitializeTools() {
++        auto& mcp_server = McpServer::GetInstance();
++
++        if (display_ != nullptr) {
++            mcp_server.AddTool(
++                "self.avatar.perform_action",
++                "Make the on-screen 2D digital human avatar perform a body or facial action. "
++                "Supported actions: wave (greet/wave), bow (polite bow), nod (agree/nod), "
++                "shake (disagree/shake head), hop (happy jump), groove (dance/sway happily), "
++                "walk (walk in place), shy (blush shyly), surprise (surprised), think (thinking), "
++                "listen (attentive listening), sad (sad), angry (angry), sleepy (drowsy), "
++                "idle (return to calm standby), dance_steps (dance footwork), dance_wave "
++                "(dance with arm sweeps), cheer_jump (jump and cheer), turn (one full 360-degree "
++                "body turn), and greet_sequence (wave, turn, bow). Turn and greeting use their "
++                "authored timing. All three selectable avatars support these actions.",
++                PropertyList({
++                    Property("action", kPropertyTypeString),
++                    Property("duration_ms", kPropertyTypeInteger, 4500, 0, 30000),
++                }),
++                [this](const PropertyList& properties) -> ToolResult {
++                    const std::string action = properties["action"].value<std::string>();
++                    const int duration_ms = properties["duration_ms"].value<int>();
++                    const char* accepted = nullptr;
++                    if (!display_->PerformAction(action.c_str(), duration_ms, 280, &accepted)) {
++                        return std::unexpected(accepted != nullptr
++                            ? "The avatar is already playing a turn or sequence."
++                            : "Unknown avatar action. See self.avatar.get_state for supported actions.");
++                    }
++                    return std::string("{\"ok\":true,\"action\":\"") +
++                           accepted +
++                           "\",\"duration_ms\":" + std::to_string(duration_ms) + "}";
++                });
++
++            mcp_server.AddTool(
++                "self.avatar.play_sequence",
++                "Play two to four actions in order on the current avatar. "
++                "Use comma-separated identifiers from turn, dance_steps, wave, hop, "
++                "cheer_jump, bow, and nod, for example wave,turn,bow. All avatars support them. "
++                "Explicit voice commands are handled by the device and should not be repeated.",
++                PropertyList({
++                    Property("actions", kPropertyTypeString).SetMaxLength(64),
++                }),
++                [this](const PropertyList& properties) -> ToolResult {
++                    const auto actions = properties["actions"].value<std::string>();
++                    if (!display_->PlayActionSequence(actions)) {
++                        return std::unexpected("Invalid sequence or avatar busy. Supply two to four supported actions.");
++                    }
++                    return true;
++                });
++
++            mcp_server.AddTool(
++                "self.avatar.set_zoom",
++                "Zoom the on-screen digital human view smoothly (zoom_percent 55..185; "
++                "95 is default full-body view, 140..185 is a close-up of the face, "
++                "55..75 zooms out).",
++                PropertyList({
++                    Property("zoom_percent", kPropertyTypeInteger, 95, 55, 185),
++                }),
++                [this](const PropertyList& properties) -> ToolResult {
++                    const int zoom_percent = properties["zoom_percent"].value<int>();
++                    display_->SetZoomPercent(zoom_percent);
++                    return std::string("{\"ok\":true,\"zoom_percent\":") +
++                           std::to_string(zoom_percent) + "}";
++                });
++
++            mcp_server.AddTool(
++                "self.avatar.set_parts",
++                "Control individual body parts and facial expressions of the 2D digital human "
++                "avatar independently or in combination (with smooth physics follow-through on "
++                "hair, ahoge, and tail). Pass parts_json as a JSON object string of part controls. "
++                "Normalized keys: raise_left (0..1, screen-left arm up), raise_right (0..1, "
++                "screen-right arm up), swing_left (-1..1), swing_right (-1..1), "
++                "arm_left_x/y (-1..1), arm_right_x/y (-1..1), "
++                "foot_left_lift (0..1, lift screen-left foot), foot_right_lift (0..1), "
++                "foot_left_x/foot_right_x (-1..1), "
++                "head_yaw (-1..1, head only), head_roll (-1..1, tilt left/right), "
++                "head_nod (-1..1, -1 up / +1 down), head_x (-1..1), "
++                "body_lean (-1..1), body_x (-1..1), body_y (-1..1, -1 jump / +1 crouch), "
++                "squash (-1..1), gaze_x (-1..1), gaze_y (-1..1), "
++                "eye_open (0..1), eye_smile (0..1), wink_right (0..1), "
++                "mouth_smile (-1..1, -1 pout / +1 big smile), mouth_open (0..1, optional), "
++                "blush (0..1). Example: {\"raise_right\":1.0,\"head_roll\":-0.7,\"wink_right\":1.0,\"blush\":0.8}. "
++                "Set reset_others=true with parts_json=\"{}\" to clear all part overrides.",
++                PropertyList({
++                    Property("parts_json", kPropertyTypeString).SetMaxLength(512),
++                    Property("duration_ms", kPropertyTypeInteger, 5000, 0, 30000),
++                    Property("reset_others", kPropertyTypeBoolean, false),
++                }),
++                [this](const PropertyList& properties) -> ToolResult {
++                    const std::string parts_json = properties["parts_json"].value<std::string>();
++                    const int duration_ms = properties["duration_ms"].value<int>();
++                    const bool reset_others = properties["reset_others"].value<bool>();
++                    std::string applied;
++                    std::string err;
++                    if (!display_->SetPartsFromJson(parts_json.c_str(), duration_ms, reset_others,
++                                                    220, &applied, &err)) {
++                        return std::unexpected(err.empty() ? "Failed to set avatar parts" : err);
++                    }
++                    return std::string("{\"ok\":true,\"applied\":") + applied +
++                           ",\"duration_ms\":" + std::to_string(duration_ms) + "}";
++                });
++
++            mcp_server.AddTool(
++                "self.avatar.get_state",
++                "Get the avatar's current role, outfit, action, mood, zoom_percent, x_percent, "
++                "facing, busy state, supported_actions, available roles, and each role's outfits.",
++                PropertyList(),
++                [this](const PropertyList& /*properties*/) -> ToolResult {
++                    return display_->GetAvatarStateJson();
++                });
++
++            mcp_server.AddTool(
++                "self.avatar.switch",
++                "Switch the on-screen 2D avatar role or wardrobe outfit. "
++                "Roles: 'dafeiyu' (大肥鱼), 'lingya' (铃芽), 'lili' (莉莉). "
++                "Use an outfit ID or name from self.avatar.get_state. Omitting role selects lili. Only switch when asked or fitting the scene.",
++                PropertyList({
++                    Property("role", kPropertyTypeString, std::string("")).SetMaxLength(32),
++                    Property("outfit", kPropertyTypeString, std::string("")).SetMaxLength(48),
++                }),
++                [this](const PropertyList& properties) -> ToolResult {
++                    const auto role = properties["role"].value<std::string>();
++                    const auto outfit = properties["outfit"].value<std::string>();
++                    std::string message;
++                    std::string err;
++                    if (!display_->SwitchAvatarMcp(role.c_str(), outfit.c_str(), &message, &err)) {
++                        return std::unexpected(err.empty() ? "Failed to switch avatar" : err);
++                    }
++                    return message;
++                });
++
++            mcp_server.AddTool(
++                "self.avatar.locomote",
++                "Walk or run the avatar smoothly across the screen using side-walk animation. "
++                "target_x_percent is 15..85 (50=center, 20=left, 80=right). "
++                "gait is 'auto', 'walk', or 'run'. Optional arrive_action plays on arrival "
++                "(e.g. wave, nod, bow, hop, shy, turn).",
++                PropertyList({
++                    Property("target_x_percent", kPropertyTypeInteger, 50, 15, 85),
++                    Property("gait", kPropertyTypeString, std::string("auto")).SetMaxLength(16),
++                    Property("arrive_action", kPropertyTypeString, std::string("")).SetMaxLength(32),
++                }),
++                [this](const PropertyList& properties) -> ToolResult {
++                    const int target_x = properties["target_x_percent"].value<int>();
++                    const auto gait = properties["gait"].value<std::string>();
++                    const auto arrive_action = properties["arrive_action"].value<std::string>();
++                    std::string err;
++                    if (!display_->LocomoteToPercent(target_x, gait.c_str(),
++                                                     arrive_action.c_str(), &err)) {
++                        return std::unexpected(err.empty() ? "Failed to locomote avatar" : err);
++                    }
++                    return std::string("{\"ok\":true,\"target_x_percent\":") +
++                           std::to_string(target_x) + ",\"gait\":\"" + gait + "\"}";
++                });
++
++            mcp_server.AddTool(
++                "self.avatar.set_mood",
++                "Set a persistent background facial mood on the avatar during conversation without "
++                "freezing body motion. mood: neutral, happy, shy, think, curious, proud, sad, angry, sleepy. "
++                "intensity is 0..100; duration_ms is 0..60000 (0 keeps mood until changed).",
++                PropertyList({
++                    Property("mood", kPropertyTypeString).SetMaxLength(24),
++                    Property("intensity", kPropertyTypeInteger, 75, 0, 100),
++                    Property("duration_ms", kPropertyTypeInteger, 12000, 0, 60000),
++                }),
++                [this](const PropertyList& properties) -> ToolResult {
++                    const auto mood = properties["mood"].value<std::string>();
++                    const int intensity = properties["intensity"].value<int>();
++                    const int duration_ms = properties["duration_ms"].value<int>();
++                    std::string err;
++                    if (!display_->SetMood(mood.c_str(), intensity, duration_ms, &err)) {
++                        return std::unexpected(err.empty() ? "Failed to set mood" : err);
++                    }
++                    return std::string("{\"ok\":true,\"mood\":\"") + mood +
++                           "\",\"intensity\":" + std::to_string(intensity) +
++                           ",\"duration_ms\":" + std::to_string(duration_ms) + "}";
++                });
++        }
++
+         if (camera_ == nullptr) {
+             return;
+         }
+ 
+-        McpServer::GetInstance().AddTool(
++        mcp_server.AddTool(
+             "self.camera.set_flash", "Turn the CameraBoard flash on or off.",
+             PropertyList({Property("enabled", kPropertyTypeBoolean)}),
+             [this](const PropertyList& properties) -> ToolResult {
+@@ -518,6 +698,295 @@ private:
+             });
+     }
+ 
++    static esp_err_t IrisWifiSetRpc(const esp_iris_rpc_request_t* request, uint8_t* response,
++                                    size_t response_capacity, size_t* response_size,
++                                    void* /*user_ctx*/) {
++        if (request == nullptr || request->payload == nullptr || request->payload_size == 0) {
++            return ESP_ERR_INVALID_ARG;
++        }
++        cJSON* root = cJSON_ParseWithLength(reinterpret_cast<const char*>(request->payload),
++                                            request->payload_size);
++        if (root == nullptr) {
++            return ESP_ERR_INVALID_ARG;
++        }
++
++        cJSON* ssid_item = cJSON_GetObjectItemCaseSensitive(root, "ssid");
++        cJSON* password_item = cJSON_GetObjectItemCaseSensitive(root, "password");
++        cJSON* restart_item = cJSON_GetObjectItemCaseSensitive(root, "restart");
++
++        if (!cJSON_IsString(ssid_item) || ssid_item->valuestring == nullptr ||
++            ssid_item->valuestring[0] == '\0' || std::strlen(ssid_item->valuestring) >= 33) {
++            cJSON_Delete(root);
++            return ESP_ERR_INVALID_ARG;
++        }
++        std::string ssid = ssid_item->valuestring;
++        std::string password;
++        if (password_item != nullptr) {
++            if (!cJSON_IsString(password_item) || password_item->valuestring == nullptr ||
++                std::strlen(password_item->valuestring) >= 65) {
++                cJSON_Delete(root);
++                return ESP_ERR_INVALID_ARG;
++            }
++            password = password_item->valuestring;
++        }
++        const bool should_restart = !cJSON_IsBool(restart_item) || cJSON_IsTrue(restart_item);
++        cJSON_Delete(root);
++
++        SsidManager::GetInstance().AddSsid(ssid, password);
++        ESP_LOGI(TAG, "Iris Wi-Fi RPC saved SSID: %s", ssid.c_str());
++
++        static constexpr char kOkResp[] = "{\"ok\":true}";
++        if (response != nullptr && response_size != nullptr &&
++            response_capacity >= sizeof(kOkResp) - 1) {
++            std::memcpy(response, kOkResp, sizeof(kOkResp) - 1);
++            *response_size = sizeof(kOkResp) - 1;
++        }
++        if (should_restart && esp_iris_is_started()) {
++            esp_iris_schedule_restart(500);
++        }
++        return ESP_OK;
++    }
++
++    static esp_err_t IrisWifiClearRpc(const esp_iris_rpc_request_t* /*request*/, uint8_t* response,
++                                      size_t response_capacity, size_t* response_size,
++                                      void* /*user_ctx*/) {
++        SsidManager::GetInstance().Clear();
++        ESP_LOGI(TAG, "Iris Wi-Fi RPC cleared saved SSIDs");
++
++        static constexpr char kOkResp[] = "{\"ok\":true}";
++        if (response != nullptr && response_size != nullptr &&
++            response_capacity >= sizeof(kOkResp) - 1) {
++            std::memcpy(response, kOkResp, sizeof(kOkResp) - 1);
++            *response_size = sizeof(kOkResp) - 1;
++        }
++        if (esp_iris_is_started()) {
++            esp_iris_schedule_restart(500);
++        }
++        return ESP_OK;
++    }
++
++    static uint32_t HashSharedWifi(const char* ssid, const char* password) {
++        uint32_t hash = 2166136261u;
++        const auto mix = [&hash](const unsigned char ch) {
++            hash ^= ch;
++            hash *= 16777619u;
++        };
++        for (const char* p = ssid; *p != '\0'; ++p) {
++            mix(static_cast<unsigned char>(*p));
++        }
++        mix(0u);
++        for (const char* p = password; *p != '\0'; ++p) {
++            mix(static_cast<unsigned char>(*p));
++        }
++        return hash == 0u ? 1u : hash;
++    }
++
++    void SyncSharedWifiFromMosaico() {
++        char shared_ssid[33] = {};
++        char shared_pw[65] = {};
++        const esp_err_t ssid_err = mosaico_shared_get("wifi_ssid", shared_ssid, sizeof(shared_ssid));
++        if (ssid_err == ESP_OK && shared_ssid[0] != '\0') {
++            esp_err_t pw_err = mosaico_shared_get("wifi_password", shared_pw, sizeof(shared_pw));
++            if (pw_err == ESP_ERR_NVS_NOT_FOUND) {
++                shared_pw[0] = '\0';
++                pw_err = ESP_OK;
++            }
++            const size_t ssid_len = std::strlen(shared_ssid);
++            const size_t pw_len = std::strlen(shared_pw);
++            const bool valid = (pw_err == ESP_OK) && (ssid_len > 0 && ssid_len <= 32) &&
++                               (pw_len == 0 || (pw_len >= 8 && pw_len <= 64));
++            if (valid) {
++                const int32_t sig = static_cast<int32_t>(HashSharedWifi(shared_ssid, shared_pw));
++                Settings settings("mosaico", true);
++                const int32_t prev_sig = settings.GetInt("shared_wifi_sig", 0);
++                auto& ssid_manager = SsidManager::GetInstance();
++                const auto ssid_list = ssid_manager.GetSsidList();
++                const bool empty_list = ssid_list.empty();
++                const bool changed = (prev_sig != sig);
++                const bool already_primary = !empty_list && ssid_list.front().ssid == shared_ssid &&
++                                             ssid_list.front().password == shared_pw;
++                if ((empty_list || changed) && !already_primary) {
++                    ssid_manager.AddSsid(shared_ssid, shared_pw);
++                    ESP_LOGI(TAG, "Imported shared Mosaico Wi-Fi SSID: %s", shared_ssid);
++                }
++                if (changed) {
++                    settings.SetInt("shared_wifi_sig", sig);
++                }
++            } else if (pw_err != ESP_OK) {
++                ESP_LOGW(TAG, "Failed to read shared Mosaico wifi_password: %s",
++                         esp_err_to_name(pw_err));
++            } else {
++                ESP_LOGW(TAG, "Ignored invalid shared Mosaico Wi-Fi credentials");
++            }
++        } else if (ssid_err != ESP_OK && ssid_err != ESP_ERR_NVS_NOT_FOUND) {
++            ESP_LOGW(TAG, "Failed to read shared Mosaico wifi_ssid: %s",
++                     esp_err_to_name(ssid_err));
++        }
++
++        mbedtls_platform_zeroize(shared_pw, sizeof(shared_pw));
++        mbedtls_platform_zeroize(shared_ssid, sizeof(shared_ssid));
++    }
++
++    void InitializeIrisWifiRpc() {
++        static constexpr uint16_t kIrisWifiServiceId = 0x5749U;
++        static constexpr uint16_t kIrisWifiSetMethodId = 1U;
++        static constexpr uint16_t kIrisWifiClearMethodId = 2U;
++        ESP_ERROR_CHECK_WITHOUT_ABORT(
++            esp_iris_rpc_register(kIrisWifiServiceId, kIrisWifiSetMethodId, IrisWifiSetRpc, this));
++        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_iris_rpc_register(
++            kIrisWifiServiceId, kIrisWifiClearMethodId, IrisWifiClearRpc, this));
++    }
++
++#if defined(MOTION_RIG_IRIS_VOICE_TEST) && MOTION_RIG_IRIS_VOICE_TEST
++    static const char* DeviceStateToName(DeviceState st) {
++        switch (st) {
++            case kDeviceStateUnknown: return "unknown";
++            case kDeviceStateStarting: return "starting";
++            case kDeviceStateWifiConfiguring: return "wifi_configuring";
++            case kDeviceStateIdle: return "idle";
++            case kDeviceStateConnecting: return "connecting";
++            case kDeviceStateListening: return "listening";
++            case kDeviceStateSpeaking: return "speaking";
++            case kDeviceStateNotifying: return "notifying";
++            case kDeviceStateUpgrading: return "upgrading";
++            case kDeviceStateActivating: return "activating";
++            case kDeviceStateAudioTesting: return "audio_testing";
++            case kDeviceStateFatalError: return "fatal_error";
++            default: return "other";
++        }
++    }
++
++    static esp_err_t IrisVoiceTestRpc(const esp_iris_rpc_request_t* request, uint8_t* response,
++                                      size_t response_capacity, size_t* response_size,
++                                      void* /*user_ctx*/) {
++        if (request == nullptr || request->payload == nullptr || request->payload_size == 0) {
++            return ESP_ERR_INVALID_ARG;
++        }
++        static std::mutex s_mcp_resp_mutex;
++        static std::string s_last_mcp_resp;
++
++        const uint8_t op = request->payload[0];
++        auto write_text_resp = [&](const std::string& text) {
++            if (response == nullptr || response_size == nullptr) {
++                return;
++            }
++            const size_t n = std::min(text.size(), response_capacity);
++            if (n > 0) {
++                std::memcpy(response, text.data(), n);
++            }
++            *response_size = n;
++        };
++        auto write_framed_mcp = [&](uint32_t offset) {
++            if (response == nullptr || response_size == nullptr || response_capacity < 4) {
++                return;
++            }
++            std::lock_guard<std::mutex> lock(s_mcp_resp_mutex);
++            const uint32_t total = static_cast<uint32_t>(s_last_mcp_resp.size());
++            std::memcpy(response, &total, 4);
++            size_t copy_len = 0;
++            if (offset < total) {
++                copy_len = std::min<size_t>(total - offset, response_capacity - 4);
++                std::memcpy(response + 4, s_last_mcp_resp.data() + offset, copy_len);
++            }
++            *response_size = 4 + copy_len;
++        };
++
++        auto& app = Application::GetInstance();
++        auto& audio = app.GetAudioService();
++
++        if (op == 0x01) {  // AUDIO_PCM: [0x01][flags:u8][s16le...]
++            if (request->payload_size < 2 || ((request->payload_size - 2) & 1U) != 0) {
++                return ESP_ERR_INVALID_ARG;
++            }
++            const bool clear_first = (request->payload[1] & 0x01U) != 0;
++            const size_t sample_count = (request->payload_size - 2) / sizeof(int16_t);
++            const auto* pcm = reinterpret_cast<const int16_t*>(request->payload + 2);
++            audio.InjectVirtualMicPcm(pcm, sample_count, clear_first);
++            write_text_resp("{\"ok\":true,\"buffered\":" +
++                            std::to_string(audio.GetVirtualMicBufferedSamples()) + "}");
++            return ESP_OK;
++        }
++        if (op == 0x02) {  // AUDIO_CLEAR
++            audio.ClearVirtualMicPcm();
++            write_text_resp("{\"ok\":true}");
++            return ESP_OK;
++        }
++        if (op == 0x03) {  // WAKE_INVOKE: [0x03][utf8 wake_word]
++            std::string wake_word = "你好小智";
++            if (request->payload_size > 1) {
++                wake_word.assign(reinterpret_cast<const char*>(request->payload + 1),
++                                 request->payload_size - 1);
++            }
++            app.WakeWordInvoke(wake_word);
++            write_text_resp("{\"ok\":true}");
++            return ESP_OK;
++        }
++        if (op == 0x04) {  // STATUS
++            const auto& stats = audio.GetDebugStatistics();
++            const std::string json =
++                std::string("{\"state\":\"") + DeviceStateToName(app.GetDeviceState()) +
++                "\",\"buffered\":" + std::to_string(audio.GetVirtualMicBufferedSamples()) +
++                ",\"voice_detected\":" + (audio.IsVoiceDetected() ? "true" : "false") +
++                ",\"input\":" + std::to_string(stats.input_count) +
++                ",\"encode\":" + std::to_string(stats.encode_count) +
++                ",\"decode\":" + std::to_string(stats.decode_count) +
++                ",\"playback\":" + std::to_string(stats.playback_count) +
++                ",\"free_sram\":" +
++                std::to_string(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)) +
++                ",\"free_psram\":" +
++                std::to_string(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)) + "}";
++            write_text_resp(json);
++            return ESP_OK;
++        }
++        if (op == 0x05) {  // MCP_CALL: [0x05][json-rpc]
++            if (request->payload_size < 2) {
++                return ESP_ERR_INVALID_ARG;
++            }
++            std::string msg(reinterpret_cast<const char*>(request->payload + 1),
++                            request->payload_size - 1);
++            SemaphoreHandle_t sem = xSemaphoreCreateBinary();
++            if (sem == nullptr) {
++                return ESP_ERR_NO_MEM;
++            }
++            std::string reply;
++            std::mutex reply_mutex;
++            bool got_reply = false;
++            McpServer::GetInstance().ParseMessage(msg, [&](const std::string& resp) {
++                std::lock_guard<std::mutex> lock(reply_mutex);
++                reply = resp;
++                got_reply = true;
++                xSemaphoreGive(sem);
++            });
++            xSemaphoreTake(sem, pdMS_TO_TICKS(3000));
++            vSemaphoreDelete(sem);
++            {
++                std::lock_guard<std::mutex> lock(s_mcp_resp_mutex);
++                std::lock_guard<std::mutex> rlock(reply_mutex);
++                s_last_mcp_resp = got_reply ? reply : "{\"error\":\"mcp_timeout\"}";
++            }
++            write_framed_mcp(0);
++            return ESP_OK;
++        }
++        if (op == 0x06) {  // MCP_READ: [0x06][offset:u32_le]
++            if (request->payload_size < 5) {
++                return ESP_ERR_INVALID_ARG;
++            }
++            uint32_t offset = 0;
++            std::memcpy(&offset, request->payload + 1, 4);
++            write_framed_mcp(offset);
++            return ESP_OK;
++        }
++        return ESP_ERR_INVALID_ARG;
++    }
++
++    void InitializeIrisVoiceTestRpc() {
++        static constexpr uint16_t kIrisVoiceTestServiceId = 0x5750U;
++        static constexpr uint16_t kIrisVoiceTestMethodId = 1U;
++        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_iris_rpc_register(
++            kIrisVoiceTestServiceId, kIrisVoiceTestMethodId, IrisVoiceTestRpc, this));
++    }
++#endif
++
+ public:
+     EspMosaicoBoard() : ai_button_(AI_BUTTON_GPIO) {
+         InitializePower();
+@@ -528,6 +997,15 @@ public:
+         InitializeTouch();
+         InitializeCamera();
+         InitializeTools();
++        InitializeIrisWifiRpc();
++#if defined(MOTION_RIG_IRIS_VOICE_TEST) && MOTION_RIG_IRIS_VOICE_TEST
++        InitializeIrisVoiceTestRpc();
++#endif
++    }
++
++    void StartNetwork() override {
++        SyncSharedWifiFromMosaico();
++        WifiBoard::StartNetwork();
+     }
+ 
+     AudioCodec* GetAudioCodec() override {
+diff --git a/main/display/display.h b/main/display/display.h
+index c5b0c42..ae9846e 100644
+--- a/main/display/display.h
++++ b/main/display/display.h
+@@ -48,6 +48,7 @@ public:
+     // an unsupported operation. For asynchronous displays, true does not promise that the
+     // physical refresh has already completed. Callers are free to ignore the result.
+     virtual bool SetEmotion(const char* emotion);
++    virtual void SetTalkLevel(float level) { (void)level; }
+     virtual void SetChatMessage(const char* role, const char* content);
+     // Remove a matching message without clearing newer content, when supported.
+     virtual void RemoveChatMessage(const char* role, const char* content) {}
+diff --git a/main/main.cc b/main/main.cc
+index f7e8bc3..a666497 100755
+--- a/main/main.cc
++++ b/main/main.cc
+@@ -8,6 +8,9 @@
+ #include <freertos/task.h>
+ 
+ #include "application.h"
++extern "C" {
++#include "iris_ota_support.h"
++}
+ 
+ #define TAG "main"
+ 
+@@ -22,6 +25,9 @@ extern "C" void app_main(void)
+     }
+     ESP_ERROR_CHECK(ret);
+ 
++    // Start ESP-Iris and register Recovery OTA support on Mosaico
++    iris_ota_support_start();
++
+     // Initialize and run the application
+     auto& app = Application::GetInstance();
+     app.Initialize();
+diff --git a/main/notify/notify_player.cc b/main/notify/notify_player.cc
+index 312bc96..5624e45 100644
+--- a/main/notify/notify_player.cc
++++ b/main/notify/notify_player.cc
+@@ -15,7 +15,7 @@ namespace {
+ constexpr int kHttpTimeoutMs = 5000;
+ constexpr size_t kHttpReadBufferSize = 1024;
+ constexpr uint32_t kNotifyTaskStackSize = 6144;
+-constexpr UBaseType_t kNotifyTaskPriority = 2;
++constexpr UBaseType_t kNotifyTaskPriority = 5;
+ const char* TAG = "NotifyPlayer";
+ 
+ bool IsSupportedUrl(const std::string& url) {

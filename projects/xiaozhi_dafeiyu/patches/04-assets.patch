@@ -1,0 +1,198 @@
+diff --git a/scripts/build_default_assets.py b/scripts/build_default_assets.py
+index d7abd36..f676c5b 100755
+--- a/scripts/build_default_assets.py
++++ b/scripts/build_default_assets.py
+@@ -332,6 +332,53 @@ def process_extra_files(extra_files_dir, assets_dir):
+     return extra_files_list
+ 
+ 
++def process_shared_catalog_assets(extra_files_dir, shared_assets_dir, assets_dir, extra_files):
++    """Copy catalog-referenced EMS1/prop files that live in a shared directory."""
++    if not extra_files_dir or not os.path.isdir(extra_files_dir):
++        return extra_files
++
++    catalog_path = os.path.join(assets_dir, "catalog.json")
++    if not os.path.isfile(catalog_path):
++        return extra_files
++
++    with open(catalog_path, "r", encoding="utf-8") as f:
++        catalog = json.load(f)
++
++    referenced = []
++    seen = set(extra_files)
++    for avatar in catalog.get("avatars", []):
++        for look in [avatar, *avatar.get("outfits", [])]:
++            for key in ("scene_file", "prop_file"):
++                name = look.get(key)
++                if not name or name in seen:
++                    continue
++                seen.add(name)
++                referenced.append(name)
++
++    if not referenced:
++        return extra_files
++
++    if not shared_assets_dir or not os.path.isdir(shared_assets_dir):
++        raise FileNotFoundError(
++            f"Catalog references {referenced} missing from {extra_files_dir} and no shared_assets_dir was provided"
++        )
++
++    added = []
++    for name in referenced:
++        src_file = os.path.join(shared_assets_dir, name)
++        if not os.path.isfile(src_file):
++            raise FileNotFoundError(f"Shared catalog asset not found: {src_file}")
++        dst_file = os.path.join(assets_dir, name)
++        if copy_file(src_file, dst_file):
++            extra_files.append(name)
++            added.append(name)
++
++    if added:
++        print(f"Processed {len(added)} shared catalog assets from: {shared_assets_dir}")
++
++    return extra_files
++
++
+ def generate_index_json(assets_dir, srmodels, text_font, emoji_collection, extra_files=None,
+                         multinet_model_info=None, font_bundle_id=None):
+     """Generate index.json file"""
+@@ -520,6 +567,10 @@ def pack_assets_simple(target_path, include_path, out_file, assets_path, max_nam
+         file_name = os.path.basename(file_path)
+         file_size = os.path.getsize(file_path)
+ 
++        if file_name == "font_noto_sans_common_20_4.bin" or file_name.endswith(".ems1"):
++            # CBIN font descriptors and EMS1 scene containers are read straight from flash XIP.
++            # The table starts on a word boundary; include the per-file 2-byte prefix.
++            merged_data.extend(bytes((-len(merged_data)-2) % 4))
+         file_info_list.append((file_name, len(merged_data), file_size, 0, 0))
+         # Add 0x5A5A prefix to merged_data
+         merged_data.extend(b'\x5A' * 2)
+@@ -893,7 +944,7 @@ def get_emoji_collection_path(default_emoji_collection, noto_fonts_path, project
+ def build_assets_integrated(wakenet_model_paths, multinet_model_paths, text_font_path,
+                             emoji_collection_path, extra_files_path, output_path,
+                             multinet_model_info=None, font_bundle_id=None, max_size=None,
+-                            idf_target=None):
++                            idf_target=None, paged_font=False, shared_assets_dir=None):
+     """
+     Build assets using integrated functions (no external dependencies)
+     """
+@@ -918,11 +969,26 @@ def build_assets_integrated(wakenet_model_paths, multinet_model_paths, text_font
+         text_font = process_text_font(text_font_path, assets_dir) if text_font_path else None
+         emoji_collection = process_emoji_collection(emoji_collection_path, assets_dir) if emoji_collection_path else None
+         extra_files = process_extra_files(extra_files_path, assets_dir) if extra_files_path else None
++        if extra_files is not None:
++            extra_files = process_shared_catalog_assets(
++                extra_files_path, shared_assets_dir, assets_dir, extra_files
++            )
+         
+         # Generate index.json
+         generate_index_json(assets_dir, srmodels, text_font, emoji_collection, extra_files,
+                             multinet_model_info, font_bundle_id)
+         
++        if paged_font:
++            from paged_font import pack
++            from pathlib import Path
++            font_path = Path(assets_dir, text_font)
++            font_path.write_bytes(pack(font_path.read_bytes()))
++            index_path = Path(assets_dir, 'index.json')
++            index = json.loads(index_path.read_text())
++            # Older readers must not interpret a compressed file as CBIN.
++            index['text_font_fcz1'] = index.pop('text_font')
++            index_path.write_text(json.dumps(index, indent=4))
++
+         # Generate config.json for packing
+         config_path = generate_config_json(temp_build_dir, assets_dir)
+         
+@@ -968,12 +1034,14 @@ def build_assets_integrated(wakenet_model_paths, multinet_model_paths, text_font
+ def main():
+     parser = argparse.ArgumentParser(description='Build default assets based on configuration')
+     parser.add_argument('--sdkconfig', required=True, help='Path to sdkconfig file')
++    parser.add_argument('--paged_font', action='store_true', help='Losslessly page S31 CBIN font bitmaps')
+     parser.add_argument('--builtin_text_font', help='Builtin text font name (e.g., font_noto_sans_basic_16_4)')
+     parser.add_argument('--emoji_collection', help='Default emoji collection name (e.g., noto-color-emoji_32)')
+     parser.add_argument('--output', required=True, help='Output path for assets.bin')
+     parser.add_argument('--esp_sr_model_path', help='Path to ESP-SR model directory')
+     parser.add_argument('--noto_fonts_path', help='Path to noto-fonts component directory')
+     parser.add_argument('--extra_files', help='Path to extra files directory to be included in assets')
++    parser.add_argument('--shared_assets_dir', help='Optional fallback directory for catalog-referenced assets')
+     parser.add_argument('--base_assets', help='Replace speech models in an existing custom/Emote assets file')
+     parser.add_argument('--name_length', type=int, default=32, help='Base assets filename field length')
+     parser.add_argument('--max_size', type=lambda v: int(v, 0), default=None,
+@@ -1110,7 +1178,8 @@ def main():
+     success = build_assets_integrated(
+         wakenet_model_paths, multinet_model_paths, text_font_path, emoji_collection_path,
+         extra_files_path, args.output, multinet_model_info, font_bundle_id, args.max_size,
+-        idf_target=idf_target)
++        idf_target=idf_target, paged_font=args.paged_font,
++        shared_assets_dir=args.shared_assets_dir)
+     
+     if not success:
+         sys.exit(1)
+diff --git a/scripts/tests/test_build_default_assets.py b/scripts/tests/test_build_default_assets.py
+index a1235ab..f81a490 100644
+--- a/scripts/tests/test_build_default_assets.py
++++ b/scripts/tests/test_build_default_assets.py
+@@ -148,6 +148,63 @@ class BuildDefaultAssetsTest(unittest.TestCase):
+             "ESP-HI emoji URL should be pinned to a full image_player commit SHA",
+         )
+ 
++    def test_shared_assets_dir_packs_referenced_catalog_ems1_only(self):
++        with tempfile.TemporaryDirectory() as directory:
++            root = Path(directory)
++            extra = root / "wardrobe"
++            shared = root / "shared"
++            extra.mkdir()
++            shared.mkdir()
++            catalog = {
++                "schema": "motion.wardrobe-catalog/1",
++                "avatars": [
++                    {"avatar_id": "lili", "scene_file": "lili_native.ems1", "outfits": []},
++                    {"avatar_id": "lingya", "scene_file": "lingya_native.ems1", "outfits": []},
++                    {"avatar_id": "dafeiyu", "scene_file": "dafeiyu_native.ems1", "outfits": []},
++                ],
++            }
++            (extra / "catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
++            (extra / "lili_native.ems1").write_bytes(b"local-lili")
++            (shared / "lili_native.ems1").write_bytes(b"shared-lili-ignored")
++            (shared / "lingya_native.ems1").write_bytes(b"shared-lingya")
++            (shared / "dafeiyu_native.ems1").write_bytes(b"shared-dafeiyu")
++            (shared / "kun_chick_native.ems1").write_bytes(b"unreferenced")
++
++            output = root / "assets.bin"
++            ok = BUILD.build_assets_integrated(
++                None,
++                None,
++                None,
++                None,
++                str(extra),
++                str(output),
++                shared_assets_dir=str(shared),
++            )
++            self.assertTrue(ok)
++            entries = BUILD.read_assets_entries(output)
++            self.assertEqual(entries["lili_native.ems1"][0], b"local-lili")
++            self.assertEqual(entries["lingya_native.ems1"][0], b"shared-lingya")
++            self.assertEqual(entries["dafeiyu_native.ems1"][0], b"shared-dafeiyu")
++            self.assertNotIn("kun_chick_native.ems1", entries)
++            index = json.loads(entries["index.json"][0])
++            self.assertEqual(
++                set(index["extra_files"]),
++                {"catalog.json", "lili_native.ems1", "lingya_native.ems1", "dafeiyu_native.ems1"},
++            )
++
++            (shared / "dafeiyu_native.ems1").unlink()
++            self.assertFalse(
++                BUILD.build_assets_integrated(
++                    None,
++                    None,
++                    None,
++                    None,
++                    str(extra),
++                    str(output),
++                    shared_assets_dir=str(shared),
++                )
++            )
++
+ 
+ class ConfiguredAssetsTest(unittest.TestCase):
+     def base_pack(self, root, name_length=32):

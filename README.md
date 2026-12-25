@@ -90,7 +90,7 @@ flowchart LR
 | `tools/` | 最小独立 SVG → `.ems1` 场景编译器（5 个脚本） | Apache-2.0 | `tools/compile_scene.py` |
 | `examples/host-avatar-scene/` | 原创极简示例：`tidewatch`（3 视角）与 `clayfox`（单视角） | Apache-2.0 | [编译示例](examples/host-avatar-scene/README.md) |
 | `projects/roster_showcase/` | 轻量 EMS1 多角色演示（含 **BMI270 2.5D 视差**、转身、缩放） | Apache-2.0 | [Showcase 说明](projects/roster_showcase/README.md) |
-| `projects/xiaozhi_dafeiyu/` | 小智语音数字人（Mosaico Ideas 安装码 `200303` 独立源码） | MIT | [小智大肥鱼说明](projects/xiaozhi_dafeiyu/README.md) |
+| `projects/xiaozhi_dafeiyu/` | 小智语音数字人（Mosaico Ideas 安装码 `200303`，基于固定版本的 submodule） | MIT | [小智大肥鱼说明](projects/xiaozhi_dafeiyu/README.md) |
 
 > **说明**：`projects/*/assets/` 中的部分角色 `.ems1` 与封面图受**非商业演示协议**约束，不适用代码部分的 Apache-2.0 / MIT，请务必查看 [协议与资产归属](#协议与资产归属)。
 
@@ -134,12 +134,12 @@ done
 
 - **视线 / 头肩 / 手臂联动平滑滤波**：`projects/roster_showcase/main/parallax_follow.h`
 - **BMI270 传感器接入与触控融合**：`projects/roster_showcase/main/roster_app.cc`（搜索 `bmi270`、`parallax_`、`em_scene_player_set_tilt`）
-- **小智端接入点**：`projects/xiaozhi_dafeiyu/main/display/ems1_avatar.{h,cc}` 中封装的 `em_scene_player_t* player_`
+- **小智端接入点**：`projects/xiaozhi_dafeiyu/overlay/main/display/ems1_avatar.{h,cc}` 中封装的 `em_scene_player_t* player_`
 
 ### 2. 添加自定义角色与点击交互
 
 - **从 SVG 生成新 `.ems1`**：参考 `examples/host-avatar-scene/tidewatch.scene.json` 与 `wave.motion.json`，使用 `tools/compile_scene.py --ems1 --all-views` 编译，再通过 `catalog.json` 注册。
-- **小智端点击事件与角色切换**：参考 `projects/xiaozhi_dafeiyu/main/display/emote_motion_display.cc` 中的 `TouchZone`（头 / 脸 / 躯干 / 下半身分区触发）与 `kRoleOptions`。
+- **小智端点击事件与角色切换**：参考 `projects/xiaozhi_dafeiyu/overlay/main/display/emote_motion_display.cc` 中的 `TouchZone`（头 / 脸 / 躯干 / 下半身分区触发）与 `kRoleOptions`。
 - **当前限制（透明说明）**：通用的图形化角色导入与自动拆层工具仍在整理中；目前不同角色的分层结构、骨骼支点与动作映射仍需单独调校，`xiaozhi_dafeiyu` 内也保留了 `kMaxRoles = 3` 与部分角色别名硬编码，新增角色时需同步调整 `kRoleOptions`。
 
 ---
@@ -158,11 +158,8 @@ export MOSAICO_VIBE_ROOT=/path/to/esp-mosaico-vibe
 idf.py --preview -C projects/roster_showcase \
   -DMOSAICO_VIBE_ROOT="$MOSAICO_VIBE_ROOT" -B /tmp/roster-build build
 
-# 构建 小智语音数字人（sdkconfig.defaults.esp32s31 锁定中文，务必传入 --language zh-CN）
-cd projects/xiaozhi_dafeiyu
-python3 scripts/build.py espressif/esp-mosaico --language zh-CN
-# 或直接调用 idf.py：
-idf.py --preview -DMOSAICO_VIBE_ROOT="$MOSAICO_VIBE_ROOT" -B /tmp/xiaozhi-build build
+# 小智语音数字人，首次运行自动初始化小智子模块
+./projects/xiaozhi_dafeiyu/build.sh
 ```
 
 > **分区提示**：`projects/xiaozhi_dafeiyu` 的 `assets` 分区为 `0x970000`（9.44 MiB），请保留其目录内 4.1 MB 的 16 视角 `lili_native.ems1`，切勿用 `roster_showcase/assets/` 中 5.8 MB 的 22 视角版本覆盖。
