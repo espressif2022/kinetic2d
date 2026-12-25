@@ -1,0 +1,55 @@
+name: Host CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and run emote_motion C11 tests (ASan/UBSan)
+        run: |
+          cmake -S components/emote_motion -B /tmp/kinetic2d-host -DEMOTE_MOTION_SANITIZE=ON
+          cmake --build /tmp/kinetic2d-host -j"$(nproc)"
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
+            ctest --test-dir /tmp/kinetic2d-host --output-on-failure
+
+      - name: Compile starter SVG scenes to EMS1
+        run: |
+          python3 tools/compile_scene.py examples/host-avatar-scene/tidewatch.scene.json \
+            --ems1 /tmp/kinetic2d-host/tidewatch.ems1 --all-views
+          python3 tools/compile_scene.py examples/host-avatar-scene/clayfox.scene.json \
+            --ems1 /tmp/kinetic2d-host/clayfox.ems1 --all-views
+
+      - name: Validate all EMS1 bundles with native C loader
+        run: |
+          for scene in \
+            /tmp/kinetic2d-host/tidewatch.ems1 \
+            /tmp/kinetic2d-host/clayfox.ems1 \
+            projects/roster_showcase/assets/*_native.ems1 \
+            projects/xiaozhi_dafeiyu/assets/wardrobe/*.ems1; do
+            echo "Checking $scene"
+            ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
+              /tmp/kinetic2d-host/emote_scene_loader_tests "$scene"
+          done
+
+      - name: Run Showcase multi-view turn & profile expression regression
+        run: |
+          c++ -std=c++17 -fsanitize=address,undefined -g \
+            -Icomponents/emote_motion/include \
+            -Icomponents/emote_motion/port/host/include \
+            projects/roster_showcase/host/test_turn.cc \
+            /tmp/kinetic2d-host/libemote_motion.a \
+            -lm -o /tmp/kinetic2d-host/test_turn
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
+            /tmp/kinetic2d-host/test_turn projects/roster_showcase/assets/*_native.ems1
+
+      - name: Run XiaoZhi asset packer unit tests
+        run: |
+          python3 -m unittest discover \
+            -s projects/xiaozhi_dafeiyu/scripts/tests \
+            -p 'test_build_default_assets.py' -v
