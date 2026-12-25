@@ -5,6 +5,7 @@ import argparse
 from pathlib import Path
 import struct
 import sys
+import zlib
 
 
 def compute_checksum(data: bytes) -> int:
@@ -82,6 +83,26 @@ def pack_assets(entries: list[tuple[str, Path | bytes]], output: Path, max_size:
     )
 
 
+def read_role(path: Path, *, canonical: bool) -> bytes:
+    if path.suffix == ".json":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/rig2"))
+        from registered_art import compile_sheet
+        return compile_sheet(path, fmt="rig2")
+    data = path.read_bytes()
+    if canonical:
+        if len(data) < 16 or data[:4] != b"RIG2":
+            raise ValueError(f"Expected a RIG2 model: {path}")
+        size = struct.unpack_from("<I", data, 4)[0]
+        if not 96 <= size <= 16 * 1024 * 1024:
+            raise ValueError(f"Unsupported RIG2 size: {path}")
+        decoder = zlib.decompressobj()
+        raw = decoder.decompress(data[8:], size + 1)
+        # The profile is 19 little-endian floats followed by the flags.
+        if not decoder.eof or len(raw) != size or not raw[76] & 0x80:
+            raise ValueError(f"Expected a canonical RIG2 model: {path}")
+    return data
+
+
 def main() -> None:
     project_dir = Path(__file__).resolve().parent.parent
     wardrobe = project_dir / "wardrobe"
@@ -100,28 +121,35 @@ def main() -> None:
         default=None,
         help="Optional rig.json or .rig2 bundle to pack as stage_role.rig2 for S31 stage override",
     )
+    parser.add_argument("--primary-rig", type=Path,
+                        help="Use a RIG2 primary instead of EMS1. --role-rig then selects a companion.")
     parser.add_argument("--hand-atlas", type=Path, help="Optional HND1 hand atlas (.bin or .json)")
+    parser.add_argument("--background", type=Path, help="Optional 480x480 RGB565 ZBG1 backdrop")
     parser.add_argument("--with-native", action="store_true", help="Keep Tianyi EMS1 alongside --role-rig")
     args = parser.parse_args()
+    if args.primary_rig and args.with_native:
+        parser.error("--primary-rig cannot be combined with --with-native")
     if args.with_native and not args.role_rig:
         parser.error("--with-native requires --role-rig")
 
     labels = project_dir / "main/stage_ui_text.h"
-    required = ("live_stage.bg",) if args.role_rig and not args.with_native else ("tianyi_live.ems1", "live_stage.bg")
-    for name in required:
-        if not (wardrobe / name).is_file():
-            raise FileNotFoundError(f"Missing required stage resource: {wardrobe / name}")
-
-    entries: list[tuple[str, Path | bytes]] = [
-        (name, wardrobe / name) for name in required
-    ]
+    include_native = args.with_native or not (args.primary_rig or args.role_rig)
+    bg = args.background or wardrobe / "live_stage.bg"
+    if args.background:
+        raw = bg.read_bytes()
+        size = 480 * 480 * 2
+        if raw[:8] != b"ZBG1" + struct.pack("<I", size):
+            raise ValueError("Expected a 480x480 ZBG1 background")
+        decoder = zlib.decompressobj()
+        if len(decoder.decompress(raw[8:], size + 1)) != size or not decoder.eof:
+            raise ValueError("Malformed ZBG1 background")
+    entries: list[tuple[str, Path | bytes]] = [("live_stage.bg", bg)]
+    if include_native:
+        entries.append(("tianyi_live.ems1", wardrobe / "tianyi_live.ems1"))
+    if args.primary_rig is not None:
+        entries.append(("stage_primary.rig2", read_role(args.primary_rig, canonical=True)))
     if args.role_rig is not None:
-        if args.role_rig.suffix == ".json":
-            sys.path.insert(0, str(project_dir.parent.parent / "tools/rig2"))
-            from registered_art import compile_sheet
-            entries.append(("stage_role.rig2", compile_sheet(args.role_rig, fmt="rig2")))
-        else:
-            entries.append(("stage_role.rig2", args.role_rig))
+        entries.append(("stage_role.rig2", read_role(args.role_rig, canonical=bool(args.primary_rig))))
     if args.hand_atlas is not None:
         if args.hand_atlas.suffix == ".json":
             sys.path.insert(0, str(project_dir.parent.parent / "tools/rig2"))

@@ -107,7 +107,7 @@ static struct {
     Vec prev_bend[2];
     unsigned idle_cur, idle_prev, idle_seq;
     float idle_t, idle_prev_t, idle_blend;
-    float pat_hold;
+    float pat_hold, wing_spread;
     bool singing;
     float aperture, round_lips, spread, accent, release;
     bool pending_blush;
@@ -373,6 +373,7 @@ typedef struct {
 static LimbChain arm_chains[4][2], leg_chains[4][2];
 static RegisteredArt owned_reg_art;
 static bool native_ready, alternate_ready;
+static const RegisteredArt *primary_rig;
 static LimbChain reg_arm_chains[16][2], reg_leg_chains[16][2];
 static float reg_head_nom[16], reg_body_nom[16];
 static float reg_head_rx = 42.f, reg_head_ry = 36.f, reg_head_cy = 36.f;
@@ -1274,6 +1275,31 @@ static bool unpack_rig2_payload(uint8_t *buf, size_t len, RegisteredArt *out) {
             if (ok) out->features[i]=pool[id];
         }
     }
+    out->head_2x = (flags & 0x200u) != 0;
+    if (ok && (flags & 0x100u)) {
+        ok = out->face_rig != NULL;
+        for (int i = 0; i < 16 && ok; ++i) {
+            for (int pose = 0; pose < 2 && ok; ++pose) {
+                uint16_t id;
+                ok = mr_read(&r, &id, sizeof(id));
+                if (!ok || id == 0xffffu) continue;
+                ok = id < num_sprites && !(out->layered_views & (1u << i));
+                if (ok) out->face_poses[i][pose] = pool[id];
+            }
+        }
+    }
+    out->body_2x = (flags & 0x400u) != 0;
+    if (ok && (flags & 0x800u)) {
+        ok = mr_read(&r, &out->front_hair_views, sizeof(out->front_hair_views));
+    }
+    if (ok && (flags & 0x1000u)) {
+        uint16_t id = 0xffffu;
+        float point[4] = {0};
+        ok = mr_read(&r, &id, sizeof(id)) && id < num_sprites && mr_read(&r, point, sizeof(point));
+        for (int i = 0; i < 4 && ok; ++i)
+            ok = isfinite(point[i]) && fabsf(point[i]) <= 480.f;
+        if (ok) out->wing = (Segment){pool[id], point[0], point[1], point[2], point[3]};
+    }
     if (ok && (flags & 8u)) {
         const size_t n = 16*2*4*4*2;
         if ((size_t)(r.end-r.cur) != n) ok = false;
@@ -1508,7 +1534,7 @@ static LockCoverage lock_cells(Layer layer) {
 // sides keeps filtering continuous at the edge of the dynamic rectangle.
 typedef struct { float x, y, rx, ry; } FaceRegion;
 typedef struct { FaceRegion part[3]; } FaceRig;
-static struct {
+typedef struct {
     FaceRig view[16];
     Layer window[16];
     uint32_t skin, lash, lip;
@@ -1516,29 +1542,37 @@ static struct {
     size_t capacity, offset;
     float lid, mouth, round, wide, gaze_x, gaze_y, until_blink, next_look, gx, gy;
     uint32_t sequence;
-} mimic;
+} Mimic;
+static Mimic mimic;
 
-static bool prepare_mimic(void) {
-    free(mimic.buffer);
-    memset(&mimic, 0, sizeof(mimic));
-    const uint8_t *data = registered->face_rig;
+// Only allocated for two canonical RIG2 roles. Each role keeps its own face
+// cache so a role switch never has to allocate or inflate data during drawing.
+typedef struct {
+    RegisteredArt second;
+    Mimic faces[2];
+} RigPair;
+static RigPair *rig_pair;
+
+static bool prepare_mimic(const RegisteredArt *model, Mimic *state) {
+    memset(state, 0, sizeof(*state));
+    const uint8_t *data = model->face_rig;
     if (!data) return true;
-    memcpy(&mimic.skin, data, 4);
-    memcpy(&mimic.lash, data+4, 4);
-    memcpy(&mimic.lip, data+8, 4);
+    memcpy(&state->skin, data, 4);
+    memcpy(&state->lash, data+4, 4);
+    memcpy(&state->lip, data+8, 4);
     _Static_assert(sizeof(FaceRig) == 12*sizeof(float), "Unexpected RIG2 region padding");
-    memcpy(mimic.view, data+12, sizeof(mimic.view));
+    memcpy(state->view, data+12, sizeof(state->view));
     size_t capacity = 0;
     for (int i=0; i<16; ++i) {
-        Layer h = registered->views[i].head.image;
+        Layer h = model->views[i].head.image;
         int left=h.x+h.w, top=h.y+h.h, right=h.x, bottom=h.y;
         for (int k=0; k<3; ++k) {
-            FaceRegion p = mimic.view[i].part[k];
+            FaceRegion p = state->view[i].part[k];
             if (p.rx==0 && p.ry==0) continue;
             if (!(p.rx>=1 && p.ry>=1 && p.x-p.rx>=h.x-1 && p.x+p.rx<=h.x+h.w &&
                   p.y-p.ry>=h.y-1 && p.y+p.ry<=h.y+h.h && h.w>=2 && h.h>=2)) return false;
             left=fminf(left,floorf(p.x-p.rx)-1);
-            float brow = (k<2 && (registered->layered_views & (1u<<i))) ? .8f*p.ry : 0;
+            float brow = (k<2 && (model->layered_views & (1u<<i))) ? .8f*p.ry : 0;
             top=fminf(top,floorf(p.y-p.ry-brow)-1);
             right=fmaxf(right,ceilf(p.x+p.rx)+2);
             bottom=fmaxf(bottom,ceilf(p.y+p.ry)+2);
@@ -1546,20 +1580,20 @@ static bool prepare_mimic(void) {
         if (left>=right) continue;
         left=fmaxf(h.x,left); top=fmaxf(h.y,top);
         right=fminf(h.x+h.w,right); bottom=fminf(h.y+h.h,bottom);
-        mimic.window[i]=(Layer){left,top,right-left,bottom-top,NULL};
+        state->window[i]=(Layer){left,top,right-left,bottom-top,NULL};
     }
     // At most two adjacent views can participate in a frame.
     for (int i=0; i<16; ++i) {
-        Layer a=mimic.window[i], b=mimic.window[(i+1)%16];
+        Layer a=state->window[i], b=state->window[(i+1)%16];
         size_t size=(size_t)a.w*a.h+(size_t)b.w*b.h;
         if (size>capacity) capacity=size;
     }
     if (!capacity) return false;
-    mimic.capacity=capacity;
-    mimic.buffer=art_malloc(capacity*sizeof(uint32_t));
-    mimic.sequence=0xa8725u;
-    mimic.until_blink=1.75f;
-    return mimic.buffer!=NULL;
+    state->capacity=capacity;
+    state->buffer=art_malloc(capacity*sizeof(uint32_t));
+    state->sequence=0xa8725u;
+    state->until_blink=1.75f;
+    return state->buffer!=NULL;
 }
 
 static float face_random(void) {
@@ -1687,6 +1721,13 @@ static void draw_feature(Layer patch, FaceRegion p, bool eye, bool mirror) {
     }
 }
 
+// Pre-registered poses share head UVs. Missing texels outside the trimmed
+// pose are transparent, including the space between the lips in profile.
+static inline uint32_t pose_texel(Layer pose, int x, int y) {
+    unsigned u = x - pose.x, v = y - pose.y;
+    return u < (unsigned)pose.w && v < (unsigned)pose.h ? pose.pixels[v*pose.w+u] : 0;
+}
+
 static Layer animate_face(int view) {
     Layer patch=mimic.window[view], src=registered->views[view].head.image;
     if (!patch.w || (size_t)patch.w*patch.h > mimic.capacity-mimic.offset)
@@ -1709,13 +1750,22 @@ static Layer animate_face(int view) {
             continue;
         }
         bool eye=k<2;
+        const Layer *poses = registered->face_poses[view];
+        Layer rest = (!eye || stage.pat > .15f) && poses[1].pixels ? poses[1] : poses[0];
+        bool profile = mimic.view[view].part[0].rx > 0 && !mimic.view[view].part[1].rx;
+        bool painted = rest.pixels != NULL;
         float open=eye?1.f-mimic.lid:mimic.mouth;
         // Warp the painted features in place. Keep the lid corners anchored
         // and let the painted mouth return to its native shape on open vowels.
-        float width=eye?1.f:1.f-.14f*mimic.round-.05f*(1-mimic.wide)*(1-open);
-        float height=eye?open:open*(1.f-.06f*mimic.wide);
+        float width=eye?1.f:.74f+.26f*open-.23f*mimic.round;
+        float spread = painted ? .08f : .12f;
+        float height = eye ? open : sqrtf(fmaxf(open, 0.f)) * (1.f - spread*mimic.wide);
+        float closed=1-smooth01((open-.08f)/(eye?.42f:.22f));
+        if (painted && !eye) {
+            // Keep a sliver of upper teeth visible on quiet syllables.
+            closed = 1.f - smooth01((open - .025f)/.15f);
+        }
         float squeeze=1.f/fmaxf(height,.16f);
-        float closed=1-smooth01((open-.06f)/.32f);
         float gx=eye?.115f*mimic.gaze_x*open:0;
         float gy=eye?.065f*mimic.gaze_y*open:0;
         if (eye && open==1.f && fabsf(gx)*p.rx+fabsf(gy)*p.ry<.01f) continue;
@@ -1725,9 +1775,21 @@ static Layer animate_face(int view) {
                 float d=u*u+v*v-.77f*u*u*v*v;
                 if (d>=1.f) continue;
                 uint32_t *out=&patch.pixels[(y-patch.y)*patch.w+x-patch.x];
+                if (painted && profile && !eye) {
+                    // The profile silhouette moves with the lips, including transparent pixels.
+                    uint32_t lip = pose_texel(rest, x, y);
+                    float amount = smooth01(1.f-height)*smooth01((1.f-d)*5.f);
+                    *out = lerp8(*out, lip, (unsigned)(256*amount));
+                    continue;
+                }
                 if ((*out>>24)<192) continue;
-                float arc=eye ? .09f+(.28f-.56f*stage.pat)*(1-u*u)
-                              : .045f-(.49f+.08f*stage.pat)*u*u;
+                float arc=eye ? .01f+(.39f-.78f*stage.pat)*(1-u*u)
+                              : -.025f-(.82f+.08f*stage.pat)*u*u;
+                if (painted) {
+                    // Keep the base of the lashes near its painted resting position.
+                    if (eye) arc = stage.pat > .15f ? .35f - .16f*(1-u*u) : .38f+.15f*(1-u*u);
+                    else arc = -.12f - .24f*u*u;
+                }
                 float U=u/width,V=(v-arc*(1-height))*squeeze;
                 float inner=fabsf(U)<1 && fabsf(V)<1 ? fmaxf(0,1-U*U-V*V+.77f*U*U*V*V) : 0;
                 uint32_t color=mimic.skin;
@@ -1740,11 +1802,21 @@ static Layer animate_face(int view) {
                     float opacity=eye?open+(1-open)*smooth01(inner*5):smooth01(inner*6);
                     if ((art>>24)>192) color=lerp8(color,art,(unsigned)(256*opacity));
                 }
-                if (closed>0) {
+                if (closed>0 && painted) {
+                    uint32_t ink = pose_texel(rest, x, y);
+                    if ((ink>>24) > 192) {
+                        // Thin painted smiles lose contrast when reduced to a few screen pixels.
+                        if (!eye) {
+                            float line = smooth01((219.f - ((ink>>8)&255)) / 80.f);
+                            ink = lerp8(ink, mimic.lip, (unsigned)(150*line));
+                        }
+                        color = lerp8(color, ink, (unsigned)(256*closed));
+                    }
+                } else if (closed>0) {
                     // Taper both ends and scale the stroke with the authored region.
-                    float taper=smooth01(((eye?.96f:.86f)-fabsf(u))*2.5f);
-                    float radius=(eye?.105f:.083f)*p.ry*taper;
-                    float alpha=smooth01(radius+.5f-fabsf(v-arc)*p.ry);
+                    float taper=smooth01(((eye?1.f:.79f)-fabsf(u))*2.5f);
+                    float radius=(eye?.091f:.057f)*p.ry*taper;
+                    float alpha=taper*smooth01(radius+.65f-fabsf(v-arc)*p.ry);
                     uint32_t ink=lerp8(mimic.skin,eye?mimic.lash:mimic.lip,(unsigned)(alpha*256));
                     color=lerp8(color,ink,(unsigned)(256*closed));
                 }
@@ -1797,26 +1869,30 @@ static LimbChain limb_chain_from_strip(const RegLimbStrip *s) {
     };
 }
 
+static void bind_prebaked(void) {
+    memcpy(reg_head_nom, registered->head_nom, sizeof(reg_head_nom));
+    memcpy(reg_body_nom, registered->body_nom, sizeof(reg_body_nom));
+    reg_head_rx = registered->head_env[0];
+    reg_head_ry = registered->head_env[1];
+    reg_head_cy = registered->head_env[2];
+    for (int v = 0; v < 16; ++v) {
+        const RegisteredView *rv = &registered->views[v];
+        for (int i = 0; i <= HAIR_LOCKS; ++i)
+            memcpy(lock_coverage[v][i].row, registered->lock_coverage[v][i], LOCK_GRID);
+        for (int side = 0; side < 2; ++side) {
+            reg_arm_chains[v][side] = limb_chain_from_strip(&rv->arm_strip[side]);
+            reg_leg_chains[v][side] = limb_chain_from_strip(&rv->leg_strip[side]);
+        }
+    }
+}
+
 static bool prepare_registered(void) {
     free_reg_limb_chains();
-    if (!prepare_mimic()) return false;
+    free(mimic.buffer);
+    if (!prepare_mimic(registered, &mimic)) return false;
 
     if (registered->prebaked) {
-        // Canonical RIG2: zero boot-time pixel scanning, resampling, or heap allocations.
-        memcpy(reg_head_nom, registered->head_nom, sizeof(reg_head_nom));
-        memcpy(reg_body_nom, registered->body_nom, sizeof(reg_body_nom));
-        reg_head_rx = registered->head_env[0];
-        reg_head_ry = registered->head_env[1];
-        reg_head_cy = registered->head_env[2];
-        for (int v = 0; v < 16; ++v) {
-            const RegisteredView *rv = &registered->views[v];
-            for (int i = 0; i <= HAIR_LOCKS; ++i)
-                memcpy(lock_coverage[v][i].row, registered->lock_coverage[v][i], LOCK_GRID);
-            for (int side = 0; side < 2; ++side) {
-                reg_arm_chains[v][side] = limb_chain_from_strip(&rv->arm_strip[side]);
-                reg_leg_chains[v][side] = limb_chain_from_strip(&rv->leg_strip[side]);
-            }
-        }
+        bind_prebaked();
         return true;
     }
 
@@ -1870,7 +1946,24 @@ static bool prepare_registered(void) {
 }
 
 bool demo_attach_role(const void *data, size_t size) {
-    if (!native_ready || alternate_ready || registered) return false;
+    if (alternate_ready) return false;
+    if (primary_rig) {
+        if (!primary_rig->prebaked || !data || size < 16 || memcmp(data, "RIG2", 4)) return false;
+        RigPair *pair = art_malloc(sizeof(*pair));
+        if (!pair) return false;
+        memset(pair, 0, sizeof(*pair));
+        if (!demo_load_registered_blob(data, size, &pair->second) ||
+            !pair->second.prebaked || !prepare_mimic(&pair->second, &pair->faces[1])) {
+            demo_free_registered_blob(&pair->second);
+            free(pair);
+            return false;
+        }
+        pair->faces[0] = mimic;
+        rig_pair = pair;
+        alternate_ready = true;
+        return true;
+    }
+    if (!native_ready || registered) return false;
     if (!demo_load_registered_blob(data, size, &owned_reg_art)) return false;
     registered = &owned_reg_art;
     art = &registered->profile;
@@ -1885,33 +1978,62 @@ bool demo_attach_role(const void *data, size_t size) {
 }
 
 bool demo_select_role(bool alternate) {
-    if (!native_ready || (alternate && !alternate_ready)) return false;
-    if ((registered != NULL) == alternate) return true;
-    registered = alternate ? &owned_reg_art : NULL;
+    if ((!native_ready && !primary_rig) || (alternate && !alternate_ready)) return false;
+    const RegisteredArt *target = alternate
+        ? (rig_pair ? &rig_pair->second : &owned_reg_art) : primary_rig;
+    if (registered == target) return true;
+    registered = target;
     art = registered ? &registered->profile : &stage_default_profile;
+    if (rig_pair) {
+        rig_pair->faces[!alternate] = mimic;
+        mimic = rig_pair->faces[alternate];
+        bind_prebaked();
+    }
     demo_reset_motion();
     return true;
 }
 
-bool demo_init_registered(const RegisteredArt *views, const uint8_t *motion, size_t bytes) {
+static void reset_roles(void) {
+    demo_camera(1.f, 240.f);
+    if (rig_pair) {
+        // The active mimic buffer aliases one of these two slots.
+        free(rig_pair->faces[0].buffer);
+        free(rig_pair->faces[1].buffer);
+        demo_free_registered_blob(&rig_pair->second);
+        free(rig_pair);
+        rig_pair = NULL;
+    } else {
+        free(mimic.buffer);
+    }
+    memset(&mimic, 0, sizeof(mimic));
+    free_reg_limb_chains();
+    demo_free_registered_blob(&owned_reg_art);
     native_ready = alternate_ready = false;
+    primary_rig = registered = NULL;
+    art = &stage_default_profile;
+}
+
+static bool init_registered(const RegisteredArt *views, const uint8_t *motion, size_t bytes) {
     if (!views || !motion || !init_motion(motion,bytes)) return false;
     registered = views;
     art = &views->profile;
-    return start_renderer(prepare_registered());
+    if (!start_renderer(prepare_registered())) return false;
+    primary_rig = views;
+    return true;
+}
+
+bool demo_init_registered(const RegisteredArt *views, const uint8_t *motion, size_t bytes) {
+    reset_roles();
+    return init_registered(views, motion, bytes);
 }
 
 bool demo_init(const void *data,size_t size,const uint8_t *motion,size_t bytes) {
-    native_ready = alternate_ready = false;
-    free_reg_limb_chains();
-    demo_free_registered_blob(&owned_reg_art);
+    reset_roles();
     if (data && size >= 16 &&
         (memcmp(data, "RIG2", 4) == 0 || memcmp(data, "RIG1", 4) == 0)) {
         if (!demo_load_registered_blob(data, size, &owned_reg_art)) return false;
-        return demo_init_registered(&owned_reg_art, motion, bytes);
+        return init_registered(&owned_reg_art, motion, bytes);
     }
-    registered = NULL;
-    art = &stage_default_profile;
     if (!init_motion(motion,bytes)) return false;
     em_scene_bundle_t *bundle=NULL;
     if (em_scene_bundle_open(data,size,&bundle)!=ESP_OK) return false;
@@ -1933,10 +2055,19 @@ static float limit(float value,float bound) {
     return fmaxf(-bound,fminf(bound,value));
 }
 
-static float perspective(Vec p) { return 0.89f*650/(650+p.z); }
+static float camera_zoom = 1.f, camera_y = 246.f;
+
+bool demo_camera(float zoom, float focus_y) {
+    if (!(zoom >= .5f && zoom <= 3.f && focus_y >= 0.f && focus_y <= 480.f)) return false;
+    camera_zoom = zoom;
+    camera_y = 240.f + (246.f-focus_y)*zoom;
+    return true;
+}
+
+static float perspective(Vec p) { return camera_zoom*0.89f*650/(650+p.z); }
 static Vec project(Vec p) {
     float scale=perspective(p);
-    return (Vec){240+p.x*scale,246-p.y*scale,p.z};
+    return (Vec){240+p.x*scale,camera_y-p.y*scale,p.z};
 }
 
 static Layer face;
@@ -2740,7 +2871,9 @@ static void hand_mesh(int pose, const float curl[5], Vec center, float angle, fl
             float u=(p->image.w-1)*(i*.2f);
             float x=u-p->x, y=v-p->y;
             float spread=smooth01((-y-2.f)/fmaxf(1.f,-p->thumb_y-2.f));
-            float dt=fmaxf(0,p->thumb_x-x)*spread;
+            // The thumb may lie on either side of a mirrored atlas.
+            float dt = p->thumb_x > 0 ? fminf(0, p->thumb_x-x) : fmaxf(0, p->thumb_x-x);
+            dt *= spread;
             float di=fmaxf(0,p->index_y-y);
             float focus=smooth01(1.f-fabsf(x-p->index_x)/8.f);
             float dx=x+.48f*thumb*dt;
@@ -3290,6 +3423,7 @@ static void mount(const Segment *part, Vec anchor, float angle, float scale, flo
     float ratio = old_scale / perspective(anchor);
     anchor.x *= ratio;
     anchor.y *= ratio;
+    if (registered->body_2x) scale *= .5f;
     paint(part->image, anchor, part->x, part->y, angle, scale, scale, 0, 0, false);
 }
 
@@ -3311,7 +3445,8 @@ static float eval_reg_slice_blend(float yaw, float half_band, int *oa, int *ob) 
 
 static bool same_reg_head_view(int a, int b) {
     const RegisteredView *va = &registered->views[a], *vb = &registered->views[b];
-    if (va->covers_arms != vb->covers_arms ||
+    if (((registered->front_hair_views >> a) & 1u) != ((registered->front_hair_views >> b) & 1u) ||
+        va->covers_arms != vb->covers_arms ||
         va->head.image.pixels != vb->head.image.pixels ||
         va->hair.image.pixels != vb->hair.image.pixels)
         return false;
@@ -3342,6 +3477,8 @@ static void emit_reg_garment_layer(const Segment *seg, int v, Vec anchor, float 
     Layer layer = seg->image;
     if (!layer.pixels) return;
     Vec center = project(anchor);
+    // The collar keeps its own 1x neckline coordinates.
+    float unit = registered->body_2x && seg != &registered->views[v].collar ? .5f : 1.f;
     float ct = cosf(tilt), st = sinf(tilt);
     float nom = reg_body_nom[v];
     float frontness = fabsf(cosf(nom));
@@ -3352,14 +3489,14 @@ static void emit_reg_garment_layer(const Segment *seg, int v, Vec anchor, float 
     float res_waist  = limit(wrap_pi(torso_yaw  - nom), 0.45f);
     float res_chest  = limit(wrap_pi(body_yaw   - nom), 0.45f);
     float res_pelvis = limit(wrap_pi(pelvis_yaw - nom), 0.45f);
-    float half_w = fmaxf(24.f, (float)layer.w * 0.42f);
+    float half_w = fmaxf(24.f, (float)layer.w * unit * 0.42f);
 
     enum { GX = 4, GY = 4 };
     MeshVert g[GY + 1][GX + 1];
     for (int gy = 0; gy <= GY; ++gy) {
         float tv = (float)gy / (float)GY;
         float vv = tv * (float)layer.h;
-        float rel_y = (vv + (float)layer.y) - seg->y;
+        float rel_y = (vv + (float)layer.y - seg->y) * unit;
         float row_yaw = res_waist;
         float shift_px = shift_waist;
         if (rel_y < 0.f) {
@@ -3380,7 +3517,7 @@ static void emit_reg_garment_layer(const Segment *seg, int v, Vec anchor, float 
         for (int gx = 0; gx <= GX; ++gx) {
             float tu = (float)gx / (float)GX;
             float uu = tu * (float)layer.w;
-            float rel_x = (uu + (float)layer.x) - seg->x;
+            float rel_x = (uu + (float)layer.x - seg->x) * unit;
             float nx = limit(rel_x / half_w, 1.f);
             float dome = fmaxf(0.f, 1.f - 0.72f * nx * nx);
             float lx = rel_x * x_squash + syaw * shift_px * dome;
@@ -3388,6 +3525,12 @@ static void emit_reg_garment_layer(const Segment *seg, int v, Vec anchor, float 
             if (with_skirt_bias && rel_y > 2.f) {
                 float sk = rel_y * 0.015f;
                 lx += stage.skirt * sk * sk * 1.25f;
+                if (registered->wing.image.pixels) {
+                    // As the wings open, lift the outer pleats without moving the waist seam.
+                    float flare = stage.wing_spread * smooth01(rel_y / fmaxf(1.f, art->leg_start));
+                    lx += .24f * flare * rel_x;
+                    ly -= .08f * flare * nx*nx * rel_y;
+                }
             }
             float sx = center.x + scale * (ct * lx - st * ly);
             float sy = center.y + scale * (st * lx + ct * ly);
@@ -3473,6 +3616,12 @@ static void emit_reg_limb_chain(const LimbChain *ch, Vec A3, Vec B3, Vec C3,
     Vec A = project(A3), B = project(B3), C = project(C3);
     float sA = perspective(A3), sB = perspective(B3), sC = perspective(C3);
 
+    // Strip pivots, widths and UVs are texels. Joint positions stay in screen space.
+    if (registered->body_2x) {
+        sA *= .5f;
+        sB *= .5f;
+        sC *= .5f;
+    }
     float d10x = ch->x1 - ch->x0, d10y = ch->y1 - ch->y0;
     float d20x = ch->x2 - ch->x1, d20y = ch->y2 - ch->y1;
     float L10 = hypotf(d10x, d10y), L20 = hypotf(d20x, d20y);
@@ -3494,7 +3643,12 @@ static void emit_reg_limb_chain(const LimbChain *ch, Vec A3, Vec B3, Vec C3,
     float dth = limit(bend, 2.05f);
     // Beyond the strip's bend limit, form two independent cross sections
     // at the elbow. Full folds use the bone directions even across +/-pi.
-    float fold = arm ? smooth01((fabsf(bend) - 2.05f) / .36f) : 0.f;
+    // Rotate two seam rings before the inside edge of a wide sleeve self-intersects.
+    float fold = arm ? smooth01((fabsf(bend) - 1.05f) / .65f) : 0.f;
+    // A puff sleeve sits in front of the shoulder axis, even during a slight turn.
+    // Fade the surface depth to the upper arm before the elbow.
+    float cap_depth = pin_hold > 0.f ? .40f * fminf(ch->d_max, -ch->d_min) : 0.f;
+    if (registered->body_2x) cap_depth *= .5f;
     float ux1 = cosf(th1), uy1 = sinf(th1);
     float ux2 = cosf(th2), uy2 = sinf(th2);
     float L1_cap = fmaxf(L1, L10 * sA * 0.78f);
@@ -3552,6 +3706,7 @@ static void emit_reg_limb_chain(const LimbChain *ch, Vec A3, Vec B3, Vec C3,
             zc  = C3.z;
             sc  = sC;
         }
+        if (t < .68f) zc -= cap_depth * (1.f - smooth01(t / .68f));
         zc = fmaxf(min_z, zc);
 
         float w = smooth01((t - 0.68f) / 0.64f);
@@ -3624,10 +3779,10 @@ static float select_registered_head(float yaw, int *a, int *b, TurnFit *fit) {
     if (*a == *b) return 0.f;
     if (same_reg_head_view(*a, *b)) { *b = *a; return 0.f; }
     const RegisteredView *from = &registered->views[*a], *to = &registered->views[*b];
-    if (fabsf(wrap_pi(reg_head_nom[*b]-reg_head_nom[*a])) <= .46f) {
-        // Dense sheets retain their existing narrow blend interval.
-        return registered->turn_offsets ? eval_reg_slice_blend(yaw,.10f,a,b) : mix;
-    }
+    // With an alignment grid, select one face even for adjacent 22.5° cuts.
+    // Blending whole heads duplicates the eyes and hair ties at the boundary.
+    if (!registered->turn_offsets &&
+        fabsf(wrap_pi(reg_head_nom[*b]-reg_head_nom[*a])) <= .46f) return mix;
     bool second = mix >= .5f;
     if (registered->turn_offsets) {
         // One face at a time. Pull both poses toward the shared boundary,
@@ -3656,15 +3811,18 @@ static void emit_reg_lock_layer(const TurnFit *fit, int view, const Segment *seg
     if (!layer.pixels) return;
     Vec center = project(skull);
     float syaw = sinf(res_yaw), cyaw = 0.94f + 0.06f * cosf(res_yaw);
+    bool framed = (registered->front_hair_views & (1u << view)) != 0;
+    bool front = lock_idx < 0 && framed;
+    float unit = front && registered->body_2x ? .5f : 1.f;
     float bottom_y = (float)(layer.y + layer.h);
-    float span_dn = fmaxf(20.f, bottom_y - seg->y);
-    float half_w = fmaxf(24.f, (float)layer.w * 0.45f);
+    float span_dn = fmaxf(20.f, (bottom_y - seg->y)*unit);
+    float half_w = fmaxf(24.f, (float)layer.w * unit * 0.45f);
     enum { GX = LOCK_GRID, GY = LOCK_GRID };
     float shift = 0.f, drop = 0.f, root = 0.f, overlap = 0.f;
-    if (fit->grid) {
+    if (fit->grid && !front) {
         const RegisteredView *peer = &registered->views[fit->peer];
         const Segment *to = lock_idx<0 ? &peer->hair : &peer->locks_art[lock_idx];
-        if (to->image.pixels) {
+        if (to->image.pixels && !(lock_idx < 0 && (registered->front_hair_views & (1u << fit->peer)))) {
             float target = to->image.x+to->image.w*.5f-to->x;
             float source = layer.x+layer.w*.5f-seg->x;
             shift = fit->weight*limit((target-source)*.5f-syaw*4.f,.16f*half_w+.08f*span_dn);
@@ -3682,7 +3840,7 @@ static void emit_reg_lock_layer(const TurnFit *fit, int view, const Segment *seg
         float tv = (float)gy / (float)GY;
         float vv = tv * (float)layer.h;
         float art_y = vv + (float)layer.y;
-        float rel_y = art_y - seg->y;
+        float rel_y = (art_y - seg->y)*unit;
         float t_drop = rel_y > 0.f ? smooth01(rel_y / span_dn) : 0.f;
         float row_roll = roll * (1.f - 0.72f * t_drop);
         float cr = cosf(row_roll), sr = sinf(row_roll);
@@ -3690,7 +3848,7 @@ static void emit_reg_lock_layer(const TurnFit *fit, int view, const Segment *seg
         for (int gx = 0; gx <= GX; ++gx) {
             float tu = (float)gx / (float)GX;
             float uu = tu * (float)layer.w;
-            float rel_x = (uu + (float)layer.x) - seg->x;
+            float rel_x = (uu + (float)layer.x - seg->x)*unit;
             float nx = limit(rel_x / half_w, 1.f);
 
             float sway_px = 0.f, wC = 0.f;
@@ -3710,6 +3868,13 @@ static void emit_reg_lock_layer(const TurnFit *fit, int view, const Segment *seg
             lx += root*(1.f-t_drop)+shift*t_drop;
             float ly = rel_y + drop*t_drop - overlap*(1.f-t_drop);
 
+            if (framed) {
+                // Loose locks fan out on a turn. Short tendrils stay close to the chest.
+                float fan = front ? .26f : 1.f;
+                float lift = fan * t_drop * fminf(1.f, fabsf(rel_x)/60.f);
+                lx += lift * rel_x * (.010f * fabsf(stage.skirt) - .035f);
+                ly -= lift * (.75f * fabsf(stage.skirt) + .18f * fabsf(sway_px));
+            }
             float z_v;
             if (rear_curtain) {
                 float near_x = fmaxf(0.f, nx * turn_s);
@@ -3719,10 +3884,15 @@ static void emit_reg_lock_layer(const TurnFit *fit, int view, const Segment *seg
             } else {
                 float t_z = smooth01((rel_y + 8.f) / 28.f);
                 z_v = skull.z + 14.f + 70.f * t_z;
+                // Swept-back outer curls pass behind outstretched arms.
+                if (framed && !front) z_v += 62.f * smooth01((fabsf(rel_x) - 23.f) / 36.f);
             }
 
-            // A shared lining fills only gaps between the painted locks.
-            if (lock_idx == -2) z_v += 3.f;
+            // An auxiliary hair layer can be front tendrils or a backing behind the locks.
+            if (front) {
+                // Settle over the collar, behind the jaw. Keep the roots pinned at the ears.
+                z_v = skull.z + 3.f + 4.f*t_drop;
+            } else if (lock_idx == -2) z_v += 3.f;
             // Keep the roots close to the head. Let the tips pass behind
             // the wrist before the shoulder emerges from the curtain.
             if (rear_curtain && lock_idx >= 0)
@@ -3750,13 +3920,15 @@ static void emit_reg_head_hair_mesh(const TurnFit *fit, const Segment *seg, Laye
     Vec center = project(skull);
     float syaw = sinf(res_yaw), cyaw = cosf(res_yaw * 0.58f);
     float spitch = sinf(head_pitch);
-    float top_span = fmaxf(24.f, seg->y - (float)layer.y);
-    float bot_span = fmaxf(1.f, (float)(layer.y + layer.h) - seg->y);
-    float eye_y = seg->y - top_span * 0.42f;
-    float half_w = fmaxf(24.f, (float)layer.w * 0.45f);
+    // Keep the mesh and turn offsets in model units. Only UVs use texels.
+    float unit = registered->head_2x ? .5f : 1.f;
+    float top_span = fmaxf(24.f, (seg->y - (float)layer.y)*unit);
+    float bot_span = fmaxf(1.f, ((float)(layer.y + layer.h) - seg->y)*unit);
+    float eye_y = seg->y*unit - top_span * 0.42f;
+    float half_w = fmaxf(24.f, (float)layer.w * unit * 0.45f);
 
     // Anchor neck pivot (seg->x, seg->y) strictly at (0, 0)
-    float ny_p = limit((seg->y - eye_y) / (top_span * 0.75f), 1.f);
+    float ny_p = limit((seg->y*unit - eye_y) / (top_span * 0.75f), 1.f);
     float dome_p = fmaxf(0.f, 1.f - 0.30f * ny_p * ny_p);
     float off_x0 = syaw * (15.5f * dome_p * 0.20f);
     float off_y0 = spitch * (6.5f * dome_p * 0.20f);
@@ -3766,18 +3938,18 @@ static void emit_reg_head_hair_mesh(const TurnFit *fit, const Segment *seg, Laye
         for (int gy = 0; gy < 4; ++gy) {
             float tv = (float)gy / 3.f;
             float vv = tv * (float)layer.h;
-            float art_y = vv + (float)layer.y;
+            float art_y = (vv + (float)layer.y)*unit;
             float ny = limit((art_y - eye_y) / (top_span * 0.75f), 1.f);
-            float face_w = 0.20f + 0.80f * smooth01((seg->y - art_y + 4.f) / 32.f);
+            float face_w = 0.20f + 0.80f * smooth01((seg->y*unit - art_y + 4.f) / 32.f);
             float cr = cosf(roll), sr = sinf(roll);
             for (int gx = 0; gx < 4; ++gx) {
                 float tu = (float)gx / 3.f;
                 float uu = tu * (float)layer.w;
-                float rel_x = (uu + (float)layer.x) - seg->x;
+                float rel_x = (uu + (float)layer.x - seg->x)*unit;
                 float nx = limit(rel_x / half_w, 1.f);
                 float dome = fmaxf(0.f, 1.f - 0.65f * nx * nx - 0.30f * ny * ny);
                 float lx = rel_x * cyaw + (syaw * 15.5f * dome * face_w - off_x0);
-                float ly = (art_y - seg->y) + (spitch * 6.5f * dome * face_w - off_y0);
+                float ly = (art_y - seg->y*unit) + (spitch * 6.5f * dome * face_w - off_y0);
                 float p_sc = 1.f + syaw * nx * 0.05f;
                 lx *= p_sc; ly *= p_sc;
                 if (fit->grid && gy != 3) {
@@ -3924,7 +4096,7 @@ static void emit_shirt_view(int v, Vec shirt, float tilt, float scale, float tor
         Vec collar = {0, 0, shirt.z + 3.f};
         float col_sc = perspective(collar);
         collar.x = (collar_sx - 240.f) / col_sc;
-        collar.y = (246.f - collar_sy) / col_sc;
+        collar.y = (camera_y - collar_sy) / col_sc;
         float chin_tuck_x = head_sx + scale * sinf(roll) * 10.f;
         float chin_tuck_y = head_sy - scale * cosf(roll) * 10.f;
         float angle = limit(atan2f(chin_tuck_x - collar_sx, collar_sy - chin_tuck_y), .55f);
@@ -3952,7 +4124,7 @@ static void emit_head_view(int h, Vec skull, float neck_z, float roll, float sca
             Vec root_t = {0, 0, neck_z + 56.f + tz};
             float sc = perspective(root_t);
             root_t.x = (center.x + scale * (cosf(roll) * dx - sinf(roll) * dy) - 240.f) / sc;
-            root_t.y = (246.f - center.y - scale * (sinf(roll) * dx + cosf(roll) * dy)) / sc;
+            root_t.y = (camera_y - center.y - scale * (sinf(roll) * dx + cosf(roll) * dy)) / sc;
             paint(tail, root_t, x, 118.f, roll + sway[h == 12 || side] * .65f, scale, scale, 0, 0, false);
         }
     }
@@ -4009,6 +4181,51 @@ static void emit_arm_view(int side, int v, Vec shoulder, Vec elbow, Vec wrist,
         const Segment *palm = &limbs[v][side][HAND];
         paint(palm->image, wrist, palm->x, palm->y, hand_angle - atan2f(palm->dy, palm->dx),
               hand_sc, hand_sc * fminf(1.02f, .88f + .12f * hand_len / (14.f * hand_sc)), 0, 0, false);
+    }
+}
+
+// Mirrored waist ornaments unfold as both arms rise. The tips trail the
+// root along a curved hinge, then fold back behind the skirt on side views.
+static void emit_wings(const Pose *world, Vec hip, float yaw, float tilt, float dt, bool continuous) {
+    const Segment *wing = &registered->wing;
+    Layer tex = wing->image;
+    float lift = 0.f;
+    for (int base = RIGHT; base <= LEFT; base += LEFT - RIGHT) {
+        Vec arm = add(world[base+5].pos, mul(world[base+1].pos, -1.f));
+        lift += arm.y / sqrtf(fmaxf(.01f, dot(arm, arm)));
+    }
+    float goal = smooth01((lift + .38f) * 1.08f) * smooth01((cosf(yaw) - .44f) * 2.4f);
+    float follow = continuous ? 1.f - expf(-dt * 6.f) : 1.f;
+    stage.wing_spread += follow * (goal - stage.wing_spread);
+    if (stage.wing_spread < .04f) return;
+
+    float unit = registered->body_2x ? .5f : 1.f;
+    float angle = (1.f - stage.wing_spread) * 1.56f;
+    float roll = -.45f * tilt;
+    float c = cosf(roll), s = sinf(roll);
+    for (int side = -1; side <= 1; side += 2) {
+        MeshVert prev[2] = {0};
+        for (int i = 0; i <= 6; ++i) {
+            float t = i / 6.f;
+            float u = (tex.w - 1) * t;
+            float reach = (tex.x + u - wing->x) * unit;
+            float hinge = angle + .08f * t * sinf(stage.time * 4.f - t);
+            float x = side * (wing->dx + reach * cosf(hinge));
+            float z = hip.z + 14.f + reach * sinf(hinge);
+            float billow = 5.f * t*t * sinf(3.8f * stage.time - t + .26f*side);
+            MeshVert edge[2];
+            for (int j = 0; j < 2; ++j) {
+                float v = (tex.h - 1) * j;
+                float y = wing->dy + (tex.y + v - wing->y) * unit + billow;
+                Vec p = project((Vec){hip.x + c*x - s*y, hip.y - s*x - c*y, z});
+                edge[j] = (MeshVert){p.x, p.y, p.z, u, v};
+            }
+            if (i) {
+                emit_tri(tex, prev[0], edge[0], edge[1], 0);
+                emit_tri(tex, prev[0], edge[1], prev[1], 0);
+            }
+            memcpy(prev, edge, sizeof(edge));
+        }
     }
 }
 
@@ -4097,7 +4314,7 @@ bool demo_step(uint16_t *frame,uint32_t ms,uint32_t from,float mix,float dt) {
     stage.velocity+=(48*(target-stage.skirt)-11*stage.velocity)*dt;
     stage.skirt=limit(stage.skirt+stage.velocity*dt,8);
     stage.shadow_x=(int)project(hip).x;
-    stage.shadow_y=408;
+    stage.shadow_y=(int)(camera_y+162.f*camera_zoom);
     stage.shadow_width=60-(int)limit(hip.y,16);
 
     face=(Layer){0};
@@ -4105,6 +4322,9 @@ bool demo_step(uint16_t *frame,uint32_t ms,uint32_t from,float mix,float dt) {
     if (registered && registered->face_rig) step_mimic(dt);
     if (!registered && (ha == 0 || hb == 0)) update_face(dt);
     bool do_blink = (stage.pat > .1f || fabsf(remainderf(stage.time - 1.8f, 3.37f)) < .115f);
+
+    if (registered && registered->wing.image.pixels)
+        emit_wings(world, hip, torso_yaw, tilt, dt, continuous);
 
     // 1) Skirt (registered outfits carry skirt/shorts in their unified 2.5D body layer below)
     if (!registered) {
@@ -4147,7 +4367,7 @@ bool demo_step(uint16_t *frame,uint32_t ms,uint32_t from,float mix,float dt) {
     }
     float skull_sc = perspective(skull);
     skull.x = (head_sx - 240.f) / skull_sc;
-    skull.y = (246.f - head_sy) / skull_sc;
+    skull.y = (camera_y - head_sy) / skull_sc;
 
     Vec head_up = rotate(world[HEAD].rot, (Vec){0, 1, 0});
     float roll = limit(atan2f(head_up.x, registered ? fmaxf(.35f,head_up.y) : head_up.y), .45f);
@@ -4176,7 +4396,7 @@ bool demo_step(uint16_t *frame,uint32_t ms,uint32_t from,float mix,float dt) {
         Vec collar = {0, 0, shirt.z + 3.f};
         float col_sc = perspective(collar);
         collar.x = (collar_sx - 240.f) / col_sc;
-        collar.y = (246.f - collar_sy) / col_sc;
+        collar.y = (camera_y - collar_sy) / col_sc;
         float chin_tuck_x = head_sx + shirt_scale * sinf(roll) * 10.f;
         float chin_tuck_y = head_sy - shirt_scale * cosf(roll) * 10.f;
         float n_ang = limit(atan2f(chin_tuck_x - collar_sx, collar_sy - chin_tuck_y), .55f);

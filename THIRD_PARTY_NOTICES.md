@@ -32,10 +32,11 @@
 
 以下蓝牙双歌姬舞台演示素材与预览动图**不适用**代码部分的 Apache-2.0 协议，仅随工程用于非商业性技术演示，严禁商业使用或再分发：
 
-- **星歌 / 原生 EMS1 舞台演示角色（`projects/tianyi_stage/wardrobe/tianyi_live.ems1`、`live_stage.bg`、`docs/images/stage-tianyi.gif`）**
+- **星歌 / 原生 EMS1 与标准 RIG2 舞台演示角色（`examples/rig2/xingge/`、`examples/rig2/standard-pair.png`、`projects/tianyi_stage/wardrobe/tianyi_live.ems1`、`live_stage.bg`、`docs/images/stage-tianyi.gif`）**
   - 仅用于验证 16 视角 2.5D 舞台与蓝牙节拍舞蹈链路，后续计划替换为仓库原创角色。
 - **柠小柚 / RIG2 演示角色与共享手型（`examples/rig2/ningxiaoyou/`、`examples/rig2-hands/hands.png`、`docs/images/stage-ningxiaoyou.gif`）**
-  - 按内部参考图生成并手工分层标注的 RIG2 / HND1 验证素材，仅作非商业性技术演示。
+  - 按内部参考图生成并手工分层标注的 RIG2 / HND1 验证素材，含柠檬花服装图集 citrus.png，以及依据用户提供的演唱会参考图生成的头部和表情图集 vocal.png、reverse.png、rest.png、delight.png，仅作非商业性技术演示。
+  - 星光花园样例采用用户提供的演唱会参考图生成衣裙、发束、四肢、手型、薄翼和舞台背景。配套动作、表情轨和镜头由 `concert.py` 编排，演示不含音乐。
 - **离线动作与主机测试素材（`projects/tianyi_vmd/main/dance.bin`、`extra.bin`、`fingers.bin`、`idle_vrma.bin`、`projects/tianyi_stage/host/art/`）**
   - 用于主机端回归测试与舞台播放演示的离线骨骼/手势数据与配图音频，不授予商业再分发权限。
 

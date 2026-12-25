@@ -119,10 +119,14 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 | 星歌 · 原生 EMS1 | 柠小柚 · 规范化 RIG2 |
 | :---: | :---: |
-| ![星歌在星夜舞台随节拍起舞、闭眼唱歌并转身](docs/images/stage-tianyi.gif) | ![柠小柚在同一舞台用 RIG2 驱动舞蹈、口型与转身背发](docs/images/stage-ningxiaoyou.gif) |
+| ![星歌在星夜舞台随节拍起舞、闭眼唱歌并转身](docs/images/stage-tianyi.gif) | ![柠小柚演唱会模型的主机渲染](docs/images/stage-ningxiaoyou.gif) |
 | 16 视角原生 EMS1 兼容示例、双马尾物理与五元音口型 | 分层图集离线烘焙 RIG2 + 共享五姿态手型 HND1 |
 
 上述双歌姬舞台角色与离线动作仅作非商业技术演示，原生 EMS1 角色后续计划替换为原创形象。[素材说明](THIRD_PARTY_NOTICES.md)
+
+[柠小柚「星光花园」](examples/rig2/README.md#concert)提供可编辑的人物、手型、舞台和两种镜头的主机预览。
+
+也可以让两人都走标准 RIG2 路径。[星歌与柠小柚「柠檬花」](examples/rig2/README.md#双-rig2-舞台)提供可重编图集和双角色切换测试。
 
 舞台支持实时切换上述两类角色，详见 [蓝牙双歌姬舞台构建说明](projects/tianyi_stage/README.md)、[RIG2 示例](examples/rig2/README.md)、[共享手型 HND1](examples/rig2-hands/README.md) 与 [RIG2 打包说明](tools/rig2/registered_art.md)。
 

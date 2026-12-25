@@ -439,7 +439,7 @@ static void switch_role(stage_app_t *self) {
     self->pat_active = self->pat_trigger = false;
     show_hud_toast(self, self->alternate_role ? device_text(self, "柠小柚", "Ningxiaoyou")
                                               : device_text(self, "星歌", "Xingge"), 1400);
-    ESP_LOGI(kTag, "Active role: %s", self->alternate_role ? "RIG2" : "EMS1");
+    ESP_LOGI(kTag, "Active role: %s", self->alternate_role ? "alternate" : "primary");
 }
 
 static void on_avatar_touch(lv_event_t *e) {
@@ -1235,8 +1235,9 @@ static bool load_stage_assets(stage_app_t *self) {
         stage_fx_theme(self->graded_bg, self->stage_bg, self->prefs.value[STAGE_PREF_THEME]);
 
     const asset_span_t native = find_asset(self->assets, "tianyi_live.ems1");
+    const asset_span_t primary = find_asset(self->assets, "stage_primary.rig2");
     const asset_span_t alternate = find_asset(self->assets, "stage_role.rig2");
-    const asset_span_t scene = native.data ? native : alternate;
+    const asset_span_t scene = primary.data ? primary : (native.data ? native : alternate);
     const asset_span_t dance = find_asset(self->assets, "dance.bin");
     const asset_span_t extra = find_asset(self->assets, "extra.bin");
     const asset_span_t fingers = find_asset(self->assets, "fingers.bin");
@@ -1258,10 +1259,11 @@ static bool load_stage_assets(stage_app_t *self) {
         ESP_LOGE(kTag, "Failed to initialize Tianyi VMD renderer");
         return false;
     }
-    if (native.data && alternate.data) {
+    if ((primary.data || native.data) && alternate.data) {
         self->dual_role = demo_attach_role(alternate.data, alternate.size);
-        if (!self->dual_role) ESP_LOGE(kTag, "Alternate load failed; staying on EMS1");
-        else ESP_LOGI(kTag, "Dual stage ready EMS1 + RIG2 (%u bytes)", (unsigned)alternate.size);
+        if (!self->dual_role) ESP_LOGE(kTag, "Alternate load failed; staying on primary");
+        else ESP_LOGI(kTag, "Dual stage ready %.4s + RIG2 (%u bytes)",
+                      (const char *)scene.data, (unsigned)alternate.size);
     }
     return true;
 }

@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 bool demo_init(const void *data, size_t size, const uint8_t *motion, size_t bytes);
-// Attach once after native EMS1 init. Select on the render thread between frames.
+// Attach once after EMS1 or canonical RIG2 init. Select on the render thread between frames.
 bool demo_attach_role(const void *data, size_t size);
 bool demo_select_role(bool alternate);
 bool demo_draw(uint16_t *frame, uint32_t ms);
@@ -18,6 +18,8 @@ void demo_stage_corrections(unsigned bridge, unsigned elapsed_ms);
 void demo_controls(bool running, float beat, float vocal, float yaw, bool pat);
 // Call after demo_controls for each frame, with the current song playhead.
 bool demo_singing_at(const void *track, size_t bytes, uint32_t audio_ms);
+// Frame a point on the vertical axis of the 480px stage. (1, 240) restores the full shot.
+bool demo_camera(float zoom, float focus_y);
 void demo_background(const uint16_t *pixels);
 bool demo_extra(const uint8_t *data, size_t bytes);
 // The aligned atlas remains caller-owned. NULL restores the original hands.

@@ -1,0 +1,2038 @@
+{
+  "id": "xingge",
+  "name": "星歌",
+  "profile": {
+    "axis": 239,
+    "waist": 236,
+    "neck_pivot": 183,
+    "shoulder_y": 194,
+    "shoulder": 29,
+    "elbow_x": 38,
+    "elbow_y": 224,
+    "wrist_x": 56,
+    "wrist_y": 258,
+    "front_limit": 21,
+    "profile_limit": 13,
+    "leg_spacing": 12.5,
+    "leg_start": 58,
+    "thigh_length": 36,
+    "shin_length": 56,
+    "ankle_height": 150,
+    "head_seat": 3,
+    "collar_depth": 9,
+    "minimum_projection": 0.32
+  },
+  "directions": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15"
+  ],
+  "views": {
+    "0": {
+      "covers_arms": false,
+      "slots": {
+        "body": "body0",
+        "skirt": "skirt0",
+        "l_upper": "l_upper0",
+        "l_forearm": "l_forearm0",
+        "l_hand": "l_hand0",
+        "l_thigh": "l_thigh0",
+        "l_shin": "l_shin0",
+        "l_shoe": "l_shoe0",
+        "r_upper": "r_upper0",
+        "r_forearm": "r_forearm0",
+        "r_hand": "r_hand0",
+        "r_thigh": "r_thigh0",
+        "r_shin": "r_shin0",
+        "r_shoe": "r_shoe0",
+        "collar": "collar0",
+        "hair_l": "tail0",
+        "hair_r": "tail1",
+        "head": "head0"
+      }
+    },
+    "1": {
+      "covers_arms": false,
+      "slots": {
+        "body": "body0",
+        "skirt": "skirt0",
+        "l_upper": "l_upper0",
+        "l_forearm": "l_forearm0",
+        "l_hand": "l_hand0",
+        "l_thigh": "l_thigh0",
+        "l_shin": "l_shin0",
+        "l_shoe": "l_shoe0",
+        "r_upper": "r_upper0",
+        "r_forearm": "r_forearm0",
+        "r_hand": "r_hand0",
+        "r_thigh": "r_thigh0",
+        "r_shin": "r_shin0",
+        "r_shoe": "r_shoe0",
+        "collar": "collar0",
+        "hair_l": "lock1_0",
+        "hair_r": "lock1_1",
+        "head": "head1"
+      }
+    },
+    "2": {
+      "covers_arms": false,
+      "slots": {
+        "body": "body1",
+        "skirt": "skirt1",
+        "l_upper": "l_upper1",
+        "l_forearm": "l_forearm1",
+        "l_hand": "l_hand1",
+        "l_thigh": "l_thigh1",
+        "l_shin": "l_shin1",
+        "l_shoe": "l_shoe1",
+        "r_upper": "r_upper1",
+        "r_forearm": "r_forearm1",
+        "r_hand": "r_hand1",
+        "r_thigh": "r_thigh1",
+        "r_shin": "r_shin1",
+        "r_shoe": "r_shoe1",
+        "collar": "collar0",
+        "hair_l": "lock2_0",
+        "hair_r": "lock2_1",
+        "head": "head2"
+      }
+    },
+    "3": {
+      "covers_arms": false,
+      "slots": {
+        "body": "body1",
+        "skirt": "skirt1",
+        "l_upper": "l_upper1",
+        "l_forearm": "l_forearm1",
+        "l_hand": "l_hand1",
+        "l_thigh": "l_thigh1",
+        "l_shin": "l_shin1",
+        "l_shoe": "l_shoe1",
+        "r_upper": "r_upper1",
+        "r_forearm": "r_forearm1",
+        "r_hand": "r_hand1",
+        "r_thigh": "r_thigh1",
+        "r_shin": "r_shin1",
+        "r_shoe": "r_shoe1",
+        "collar": "collar0",
+        "hair_l": "lock3_0",
+        "head": "head3"
+      }
+    },
+    "4": {
+      "covers_arms": false,
+      "slots": {
+        "body": "body1",
+        "skirt": "skirt1",
+        "l_upper": "l_upper1",
+        "l_forearm": "l_forearm1",
+        "l_hand": "l_hand1",
+        "l_thigh": "l_thigh1",
+        "l_shin": "l_shin1",
+        "l_shoe": "l_shoe1",
+        "r_upper": "r_upper1",
+        "r_forearm": "r_forearm1",
+        "r_hand": "r_hand1",
+        "r_thigh": "r_thigh1",
+        "r_shin": "r_shin1",
+        "r_shoe": "r_shoe1",
+        "collar": "collar0",
+        "hair_l": "profile0",
+        "head": "head4"
+      }
+    },
+    "5": {
+      "covers_arms": true,
+      "slots": {
+        "body": "body1",
+        "skirt": "skirt1",
+        "l_upper": "l_upper1",
+        "l_forearm": "l_forearm1",
+        "l_hand": "l_hand1",
+        "l_thigh": "l_thigh1",
+        "l_shin": "l_shin1",
+        "l_shoe": "l_shoe1",
+        "r_upper": "r_upper1",
+        "r_forearm": "r_forearm1",
+        "r_hand": "r_hand1",
+        "r_thigh": "r_thigh1",
+        "r_shin": "r_shin1",
+        "r_shoe": "r_shoe1",
+        "hair_l": "lock5_0",
+        "head": "head5"
+      }
+    },
+    "6": {
+      "covers_arms": true,
+      "slots": {
+        "body": "body2",
+        "skirt": "skirt2",
+        "l_upper": "l_upper2",
+        "l_forearm": "l_forearm2",
+        "l_hand": "l_hand2",
+        "l_thigh": "l_thigh2",
+        "l_shin": "l_shin2",
+        "l_shoe": "l_shoe2",
+        "r_upper": "r_upper2",
+        "r_forearm": "r_forearm2",
+        "r_hand": "r_hand2",
+        "r_thigh": "r_thigh2",
+        "r_shin": "r_shin2",
+        "r_shoe": "r_shoe2",
+        "hair_l": "lock6_0",
+        "hair_r": "lock6_1",
+        "head": "head6"
+      }
+    },
+    "7": {
+      "covers_arms": true,
+      "slots": {
+        "body": "body2",
+        "skirt": "skirt2",
+        "l_upper": "l_upper2",
+        "l_forearm": "l_forearm2",
+        "l_hand": "l_hand2",
+        "l_thigh": "l_thigh2",
+        "l_shin": "l_shin2",
+        "l_shoe": "l_shoe2",
+        "r_upper": "r_upper2",
+        "r_forearm": "r_forearm2",
+        "r_hand": "r_hand2",
+        "r_thigh": "r_thigh2",
+        "r_shin": "r_shin2",
+        "r_shoe": "r_shoe2",
+        "hair_l": "lock7_0",
+        "hair_r": "lock7_1",
+        "head": "head7"
+      }
+    },
+    "8": {
+      "covers_arms": true,
+      "slots": {
+        "body": "body2",
+        "skirt": "skirt2",
+        "l_upper": "l_upper2",
+        "l_forearm": "l_forearm2",
+        "l_hand": "l_hand2",
+        "l_thigh": "l_thigh2",
+        "l_shin": "l_shin2",
+        "l_shoe": "l_shoe2",
+        "r_upper": "r_upper2",
+        "r_forearm": "r_forearm2",
+        "r_hand": "r_hand2",
+        "r_thigh": "r_thigh2",
+        "r_shin": "r_shin2",
+        "r_shoe": "r_shoe2",
+        "hair_l": "lock8_0",
+        "hair_r": "lock8_1",
+        "head": "head8"
+      }
+    },
+    "9": {
+      "covers_arms": true,
+      "slots": {
+        "body": "body2",
+        "skirt": "skirt2",
+        "l_upper": "l_upper2",
+        "l_forearm": "l_forearm2",
+        "l_hand": "l_hand2",
+        "l_thigh": "l_thigh2",
+        "l_shin": "l_shin2",
+        "l_shoe": "l_shoe2",
+        "r_upper": "r_upper2",
+        "r_forearm": "r_forearm2",
+        "r_hand": "r_hand2",
+        "r_thigh": "r_thigh2",
+        "r_shin": "r_shin2",
+        "r_shoe": "r_shoe2",
+        "hair_l": "lock9_0",
+        "hair_r": "lock9_1",
+        "head": "head9"
+      }
+    },
+    "10": {
+      "covers_arms": true,
+      "slots": {
+        "body": "body3",
+        "skirt": "skirt3",
+        "l_upper": "l_upper3",
+        "l_forearm": "l_forearm3",
+        "l_hand": "l_hand3",
+        "l_thigh": "l_thigh3",
+        "l_shin": "l_shin3",
+        "l_shoe": "l_shoe3",
+        "r_upper": "r_upper3",
+        "r_forearm": "r_forearm3",
+        "r_hand": "r_hand3",
+        "r_thigh": "r_thigh3",
+        "r_shin": "r_shin3",
+        "r_shoe": "r_shoe3",
+        "hair_l": "lock10_0",
+        "hair_r": "lock10_1",
+        "head": "head10"
+      }
+    },
+    "11": {
+      "covers_arms": true,
+      "slots": {
+        "body": "body3",
+        "skirt": "skirt3",
+        "l_upper": "l_upper3",
+        "l_forearm": "l_forearm3",
+        "l_hand": "l_hand3",
+        "l_thigh": "l_thigh3",
+        "l_shin": "l_shin3",
+        "l_shoe": "l_shoe3",
+        "r_upper": "r_upper3",
+        "r_forearm": "r_forearm3",
+        "r_hand": "r_hand3",
+        "r_thigh": "r_thigh3",
+        "r_shin": "r_shin3",
+        "r_shoe": "r_shoe3",
+        "hair_r": "lock11_1",
+        "head": "head11"
+      }
+    },
+    "12": {
+      "covers_arms": false,
+      "slots": {
+        "body": "body3",
+        "skirt": "skirt3",
+        "l_upper": "l_upper3",
+        "l_forearm": "l_forearm3",
+        "l_hand": "l_hand3",
+        "l_thigh": "l_thigh3",
+        "l_shin": "l_shin3",
+        "l_shoe": "l_shoe3",
+        "r_upper": "r_upper3",
+        "r_forearm": "r_forearm3",
+        "r_hand": "r_hand3",
+        "r_thigh": "r_thigh3",
+        "r_shin": "r_shin3",
+        "r_shoe": "r_shoe3",
+        "collar": "collar0",
+        "hair_r": "profile1",
+        "head": "head12"
+      }
+    },
+    "13": {
+      "covers_arms": false,
+      "slots": {
+        "body": "body3",
+        "skirt": "skirt3",
+        "l_upper": "l_upper3",
+        "l_forearm": "l_forearm3",
+        "l_hand": "l_hand3",
+        "l_thigh": "l_thigh3",
+        "l_shin": "l_shin3",
+        "l_shoe": "l_shoe3",
+        "r_upper": "r_upper3",
+        "r_forearm": "r_forearm3",
+        "r_hand": "r_hand3",
+        "r_thigh": "r_thigh3",
+        "r_shin": "r_shin3",
+        "r_shoe": "r_shoe3",
+        "collar": "collar0",
+        "hair_r": "lock13_1",
+        "head": "head13"
+      }
+    },
+    "14": {
+      "covers_arms": false,
+      "slots": {
+        "body": "body0",
+        "skirt": "skirt0",
+        "l_upper": "l_upper0",
+        "l_forearm": "l_forearm0",
+        "l_hand": "l_hand0",
+        "l_thigh": "l_thigh0",
+        "l_shin": "l_shin0",
+        "l_shoe": "l_shoe0",
+        "r_upper": "r_upper0",
+        "r_forearm": "r_forearm0",
+        "r_hand": "r_hand0",
+        "r_thigh": "r_thigh0",
+        "r_shin": "r_shin0",
+        "r_shoe": "r_shoe0",
+        "collar": "collar0",
+        "hair_l": "lock14_0",
+        "hair_r": "lock14_1",
+        "head": "head14"
+      }
+    },
+    "15": {
+      "covers_arms": false,
+      "slots": {
+        "body": "body0",
+        "skirt": "skirt0",
+        "l_upper": "l_upper0",
+        "l_forearm": "l_forearm0",
+        "l_hand": "l_hand0",
+        "l_thigh": "l_thigh0",
+        "l_shin": "l_shin0",
+        "l_shoe": "l_shoe0",
+        "r_upper": "r_upper0",
+        "r_forearm": "r_forearm0",
+        "r_hand": "r_hand0",
+        "r_thigh": "r_thigh0",
+        "r_shin": "r_shin0",
+        "r_shoe": "r_shoe0",
+        "collar": "collar0",
+        "hair_l": "lock15_0",
+        "hair_r": "lock15_1",
+        "head": "head15"
+      }
+    }
+  },
+  "parts": {
+    "body0": {
+      "sheet": "atlas.png",
+      "rect": [
+        2,
+        2,
+        65,
+        92
+      ],
+      "anchor": [
+        34.0,
+        61.0
+      ]
+    },
+    "skirt0": {
+      "sheet": "atlas.png",
+      "rect": [
+        68,
+        2,
+        184,
+        79
+      ],
+      "anchor": [
+        126.0,
+        13.0
+      ]
+    },
+    "l_upper0": {
+      "sheet": "atlas.png",
+      "rect": [
+        187,
+        2,
+        212,
+        41
+      ],
+      "anchor": [
+        202.0,
+        9.0
+      ],
+      "end": [
+        192.0,
+        37.0
+      ]
+    },
+    "l_forearm0": {
+      "sheet": "atlas.png",
+      "rect": [
+        215,
+        2,
+        236,
+        47
+      ],
+      "anchor": [
+        228.5,
+        10.0
+      ],
+      "end": [
+        218.5,
+        43.0
+      ]
+    },
+    "l_hand0": {
+      "sheet": "atlas.png",
+      "rect": [
+        239,
+        2,
+        250,
+        17
+      ],
+      "anchor": [
+        247.0,
+        6.0
+      ],
+      "end": [
+        240.0,
+        18.0
+      ]
+    },
+    "l_thigh0": {
+      "sheet": "atlas.png",
+      "rect": [
+        253,
+        2,
+        289,
+        69
+      ],
+      "anchor": [
+        273.0,
+        24.0
+      ],
+      "end": [
+        273.0,
+        60.0
+      ]
+    },
+    "l_shin0": {
+      "sheet": "atlas.png",
+      "rect": [
+        292,
+        2,
+        316,
+        68
+      ],
+      "anchor": [
+        305.0,
+        11.0
+      ],
+      "end": [
+        305.0,
+        67.0
+      ]
+    },
+    "l_shoe0": {
+      "sheet": "atlas.png",
+      "rect": [
+        319,
+        2,
+        343,
+        43
+      ],
+      "anchor": [
+        332.0,
+        11.0
+      ]
+    },
+    "r_upper0": {
+      "sheet": "atlas.png",
+      "rect": [
+        346,
+        2,
+        372,
+        41
+      ],
+      "anchor": [
+        355.0,
+        9.0
+      ],
+      "end": [
+        366.0,
+        37.0
+      ]
+    },
+    "r_forearm0": {
+      "sheet": "atlas.png",
+      "rect": [
+        375,
+        2,
+        395,
+        48
+      ],
+      "anchor": [
+        381.0,
+        11.0
+      ],
+      "end": [
+        391.0,
+        44.0
+      ]
+    },
+    "r_hand0": {
+      "sheet": "atlas.png",
+      "rect": [
+        398,
+        2,
+        417,
+        25
+      ],
+      "anchor": [
+        407.0,
+        6.0
+      ],
+      "end": [
+        414.0,
+        18.0
+      ]
+    },
+    "r_thigh0": {
+      "sheet": "atlas.png",
+      "rect": [
+        420,
+        2,
+        456,
+        69
+      ],
+      "anchor": [
+        437.0,
+        24.0
+      ],
+      "end": [
+        437.0,
+        60.0
+      ]
+    },
+    "r_shin0": {
+      "sheet": "atlas.png",
+      "rect": [
+        459,
+        2,
+        483,
+        68
+      ],
+      "anchor": [
+        470.0,
+        11.0
+      ],
+      "end": [
+        470.0,
+        67.0
+      ]
+    },
+    "r_shoe0": {
+      "sheet": "atlas.png",
+      "rect": [
+        486,
+        2,
+        511,
+        43
+      ],
+      "anchor": [
+        498.0,
+        11.0
+      ]
+    },
+    "body1": {
+      "sheet": "atlas.png",
+      "rect": [
+        514,
+        2,
+        573,
+        71
+      ],
+      "anchor": [
+        543.0,
+        76.0
+      ]
+    },
+    "skirt1": {
+      "sheet": "atlas.png",
+      "rect": [
+        576,
+        2,
+        676,
+        79
+      ],
+      "anchor": [
+        628.0,
+        13.0
+      ]
+    },
+    "l_upper1": {
+      "sheet": "atlas.png",
+      "rect": [
+        679,
+        2,
+        710,
+        57
+      ],
+      "anchor": [
+        694.0,
+        18.0
+      ],
+      "end": [
+        694.0,
+        52.0
+      ]
+    },
+    "l_forearm1": {
+      "sheet": "atlas.png",
+      "rect": [
+        713,
+        2,
+        744,
+        48
+      ],
+      "anchor": [
+        728.0,
+        7.0
+      ],
+      "end": [
+        728.5,
+        41.0
+      ]
+    },
+    "l_hand1": {
+      "sheet": "atlas.png",
+      "rect": [
+        747,
+        2,
+        768,
+        33
+      ],
+      "anchor": [
+        756.0,
+        5.0
+      ],
+      "end": [
+        756.0,
+        23.0
+      ]
+    },
+    "l_thigh1": {
+      "sheet": "atlas.png",
+      "rect": [
+        771,
+        2,
+        800,
+        43
+      ],
+      "anchor": [
+        782.0,
+        -2.0
+      ],
+      "end": [
+        782.0,
+        37.0
+      ]
+    },
+    "l_shin1": {
+      "sheet": "atlas.png",
+      "rect": [
+        803,
+        2,
+        832,
+        60
+      ],
+      "anchor": [
+        814.0,
+        9.0
+      ],
+      "end": [
+        814.0,
+        58.0
+      ]
+    },
+    "l_shoe1": {
+      "sheet": "atlas.png",
+      "rect": [
+        835,
+        2,
+        881,
+        48
+      ],
+      "anchor": [
+        845.0,
+        13.0
+      ]
+    },
+    "r_upper1": {
+      "sheet": "atlas.png",
+      "rect": [
+        884,
+        2,
+        915,
+        57
+      ],
+      "anchor": [
+        899.0,
+        18.0
+      ],
+      "end": [
+        899.0,
+        52.0
+      ]
+    },
+    "r_forearm1": {
+      "sheet": "atlas.png",
+      "rect": [
+        918,
+        2,
+        949,
+        48
+      ],
+      "anchor": [
+        933.0,
+        7.0
+      ],
+      "end": [
+        933.5,
+        41.0
+      ]
+    },
+    "r_hand1": {
+      "sheet": "atlas.png",
+      "rect": [
+        952,
+        2,
+        973,
+        33
+      ],
+      "anchor": [
+        961.0,
+        5.0
+      ],
+      "end": [
+        961.0,
+        23.0
+      ]
+    },
+    "r_thigh1": {
+      "sheet": "atlas.png",
+      "rect": [
+        976,
+        2,
+        1005,
+        43
+      ],
+      "anchor": [
+        987.0,
+        -2.0
+      ],
+      "end": [
+        987.0,
+        37.0
+      ]
+    },
+    "r_shin1": {
+      "sheet": "atlas.png",
+      "rect": [
+        2,
+        95,
+        31,
+        153
+      ],
+      "anchor": [
+        13.0,
+        102.0
+      ],
+      "end": [
+        13.0,
+        151.0
+      ]
+    },
+    "r_shoe1": {
+      "sheet": "atlas.png",
+      "rect": [
+        34,
+        95,
+        80,
+        141
+      ],
+      "anchor": [
+        44.0,
+        106.0
+      ]
+    },
+    "body2": {
+      "sheet": "atlas.png",
+      "rect": [
+        83,
+        95,
+        148,
+        166
+      ],
+      "anchor": [
+        115.0,
+        165.0
+      ]
+    },
+    "skirt2": {
+      "sheet": "atlas.png",
+      "rect": [
+        151,
+        95,
+        258,
+        170
+      ],
+      "anchor": [
+        204.0,
+        102.0
+      ]
+    },
+    "l_upper2": {
+      "sheet": "atlas.png",
+      "rect": [
+        261,
+        95,
+        332,
+        148
+      ],
+      "anchor": [
+        289.0,
+        108.0
+      ],
+      "end": [
+        295.5,
+        143.0
+      ]
+    },
+    "l_forearm2": {
+      "sheet": "atlas.png",
+      "rect": [
+        335,
+        95,
+        406,
+        138
+      ],
+      "anchor": [
+        369.5,
+        101.0
+      ],
+      "end": [
+        387.0,
+        133.0
+      ]
+    },
+    "l_hand2": {
+      "sheet": "atlas.png",
+      "rect": [
+        409,
+        95,
+        480,
+        122
+      ],
+      "anchor": [
+        463.0,
+        99.0
+      ],
+      "end": [
+        475.0,
+        112.0
+      ]
+    },
+    "l_thigh2": {
+      "sheet": "atlas.png",
+      "rect": [
+        483,
+        95,
+        513,
+        139
+      ],
+      "anchor": [
+        499.0,
+        93.0
+      ],
+      "end": [
+        499.0,
+        131.0
+      ]
+    },
+    "l_shin2": {
+      "sheet": "atlas.png",
+      "rect": [
+        516,
+        95,
+        546,
+        153
+      ],
+      "anchor": [
+        532.0,
+        101.0
+      ],
+      "end": [
+        532.0,
+        148.0
+      ]
+    },
+    "l_shoe2": {
+      "sheet": "atlas.png",
+      "rect": [
+        549,
+        95,
+        579,
+        138
+      ],
+      "anchor": [
+        565.0,
+        100.0
+      ]
+    },
+    "r_upper2": {
+      "sheet": "atlas.png",
+      "rect": [
+        582,
+        95,
+        653,
+        148
+      ],
+      "anchor": [
+        625.0,
+        108.0
+      ],
+      "end": [
+        618.5,
+        143.0
+      ]
+    },
+    "r_forearm2": {
+      "sheet": "atlas.png",
+      "rect": [
+        656,
+        95,
+        727,
+        138
+      ],
+      "anchor": [
+        692.5,
+        101.0
+      ],
+      "end": [
+        674.5,
+        133.0
+      ]
+    },
+    "r_hand2": {
+      "sheet": "atlas.png",
+      "rect": [
+        730,
+        95,
+        801,
+        122
+      ],
+      "anchor": [
+        747.0,
+        99.0
+      ],
+      "end": [
+        735.0,
+        112.0
+      ]
+    },
+    "r_thigh2": {
+      "sheet": "atlas.png",
+      "rect": [
+        804,
+        95,
+        834,
+        139
+      ],
+      "anchor": [
+        818.0,
+        93.0
+      ],
+      "end": [
+        818.0,
+        131.0
+      ]
+    },
+    "r_shin2": {
+      "sheet": "atlas.png",
+      "rect": [
+        837,
+        95,
+        867,
+        153
+      ],
+      "anchor": [
+        851.0,
+        101.0
+      ],
+      "end": [
+        851.0,
+        148.0
+      ]
+    },
+    "r_shoe2": {
+      "sheet": "atlas.png",
+      "rect": [
+        870,
+        95,
+        900,
+        138
+      ],
+      "anchor": [
+        884.0,
+        100.0
+      ]
+    },
+    "body3": {
+      "sheet": "atlas.png",
+      "rect": [
+        903,
+        95,
+        963,
+        164
+      ],
+      "anchor": [
+        935.0,
+        169.0
+      ]
+    },
+    "skirt3": {
+      "sheet": "atlas.png",
+      "rect": [
+        2,
+        173,
+        103,
+        250
+      ],
+      "anchor": [
+        53.0,
+        184.0
+      ]
+    },
+    "l_upper3": {
+      "sheet": "atlas.png",
+      "rect": [
+        106,
+        173,
+        137,
+        228
+      ],
+      "anchor": [
+        122.0,
+        189.0
+      ],
+      "end": [
+        121.5,
+        223.0
+      ]
+    },
+    "l_forearm3": {
+      "sheet": "atlas.png",
+      "rect": [
+        140,
+        173,
+        171,
+        219
+      ],
+      "anchor": [
+        155.5,
+        178.0
+      ],
+      "end": [
+        154.5,
+        212.0
+      ]
+    },
+    "l_hand3": {
+      "sheet": "atlas.png",
+      "rect": [
+        174,
+        173,
+        194,
+        203
+      ],
+      "anchor": [
+        187.0,
+        176.0
+      ],
+      "end": [
+        187.0,
+        194.0
+      ]
+    },
+    "l_thigh3": {
+      "sheet": "atlas.png",
+      "rect": [
+        197,
+        173,
+        226,
+        214
+      ],
+      "anchor": [
+        217.0,
+        169.0
+      ],
+      "end": [
+        217.0,
+        208.0
+      ]
+    },
+    "l_shin3": {
+      "sheet": "atlas.png",
+      "rect": [
+        229,
+        173,
+        258,
+        231
+      ],
+      "anchor": [
+        249.0,
+        180.0
+      ],
+      "end": [
+        249.0,
+        229.0
+      ]
+    },
+    "l_shoe3": {
+      "sheet": "atlas.png",
+      "rect": [
+        261,
+        173,
+        307,
+        220
+      ],
+      "anchor": [
+        299.0,
+        184.0
+      ]
+    },
+    "r_upper3": {
+      "sheet": "atlas.png",
+      "rect": [
+        310,
+        173,
+        341,
+        228
+      ],
+      "anchor": [
+        326.0,
+        189.0
+      ],
+      "end": [
+        325.5,
+        223.0
+      ]
+    },
+    "r_forearm3": {
+      "sheet": "atlas.png",
+      "rect": [
+        344,
+        173,
+        375,
+        219
+      ],
+      "anchor": [
+        359.5,
+        178.0
+      ],
+      "end": [
+        358.5,
+        212.0
+      ]
+    },
+    "r_hand3": {
+      "sheet": "atlas.png",
+      "rect": [
+        378,
+        173,
+        398,
+        203
+      ],
+      "anchor": [
+        391.0,
+        176.0
+      ],
+      "end": [
+        391.0,
+        194.0
+      ]
+    },
+    "r_thigh3": {
+      "sheet": "atlas.png",
+      "rect": [
+        401,
+        173,
+        430,
+        214
+      ],
+      "anchor": [
+        421.0,
+        169.0
+      ],
+      "end": [
+        421.0,
+        208.0
+      ]
+    },
+    "r_shin3": {
+      "sheet": "atlas.png",
+      "rect": [
+        433,
+        173,
+        462,
+        231
+      ],
+      "anchor": [
+        453.0,
+        180.0
+      ],
+      "end": [
+        453.0,
+        229.0
+      ]
+    },
+    "r_shoe3": {
+      "sheet": "atlas.png",
+      "rect": [
+        465,
+        173,
+        511,
+        220
+      ],
+      "anchor": [
+        503.0,
+        184.0
+      ]
+    },
+    "tail0": {
+      "sheet": "atlas.png",
+      "rect": [
+        514,
+        173,
+        570,
+        369
+      ],
+      "anchor": [
+        622.0,
+        250.0
+      ]
+    },
+    "profile0": {
+      "sheet": "atlas.png",
+      "rect": [
+        573,
+        173,
+        632,
+        376
+      ],
+      "anchor": [
+        677.0,
+        262.0
+      ]
+    },
+    "tail1": {
+      "sheet": "atlas.png",
+      "rect": [
+        635,
+        173,
+        691,
+        370
+      ],
+      "anchor": [
+        583.0,
+        250.0
+      ]
+    },
+    "profile1": {
+      "sheet": "atlas.png",
+      "rect": [
+        694,
+        173,
+        753,
+        374
+      ],
+      "anchor": [
+        649.0,
+        261.0
+      ]
+    },
+    "collar0": {
+      "sheet": "atlas.png",
+      "rect": [
+        756,
+        173,
+        784,
+        206
+      ],
+      "anchor": [
+        770.0,
+        238.0
+      ],
+      "end": [
+        770.0,
+        193.0
+      ]
+    },
+    "head0": {
+      "sheet": "atlas.png",
+      "rect": [
+        787,
+        173,
+        941,
+        318
+      ],
+      "anchor": [
+        864.0,
+        314.0
+      ],
+      "face_regions": {
+        "eyes": [
+          [
+            834,
+            266,
+            854,
+            286
+          ],
+          [
+            874,
+            266,
+            894,
+            286
+          ]
+        ],
+        "mouth": [
+          855,
+          288,
+          873,
+          300
+        ]
+      }
+    },
+    "lock1_0": {
+      "sheet": "atlas.png",
+      "rect": [
+        944,
+        173,
+        1006,
+        332
+      ],
+      "anchor": [
+        1054,
+        210
+      ]
+    },
+    "lock1_1": {
+      "sheet": "atlas.png",
+      "rect": [
+        2,
+        379,
+        58,
+        531
+      ],
+      "anchor": [
+        -31,
+        416
+      ]
+    },
+    "head1": {
+      "sheet": "atlas.png",
+      "rect": [
+        61,
+        379,
+        260,
+        520
+      ],
+      "anchor": [
+        171,
+        521
+      ],
+      "face_regions": {
+        "eyes": [
+          [
+            146,
+            470,
+            166,
+            490
+          ],
+          [
+            183,
+            470,
+            203,
+            490
+          ]
+        ],
+        "mouth": [
+          170,
+          492,
+          182,
+          504
+        ]
+      }
+    },
+    "lock2_0": {
+      "sheet": "atlas.png",
+      "rect": [
+        263,
+        379,
+        331,
+        546
+      ],
+      "anchor": [
+        378,
+        416
+      ]
+    },
+    "lock2_1": {
+      "sheet": "atlas.png",
+      "rect": [
+        334,
+        379,
+        393,
+        544
+      ],
+      "anchor": [
+        298,
+        416
+      ]
+    },
+    "head2": {
+      "sheet": "atlas.png",
+      "rect": [
+        396,
+        379,
+        606,
+        521
+      ],
+      "anchor": [
+        511,
+        522
+      ],
+      "face_regions": {
+        "eyes": [
+          [
+            498,
+            474,
+            514,
+            494
+          ],
+          [
+            532,
+            474,
+            548,
+            494
+          ]
+        ],
+        "mouth": [
+          520,
+          496,
+          532,
+          508
+        ]
+      }
+    },
+    "lock3_0": {
+      "sheet": "atlas.png",
+      "rect": [
+        609,
+        379,
+        682,
+        547
+      ],
+      "anchor": [
+        713,
+        416
+      ]
+    },
+    "head3": {
+      "sheet": "atlas.png",
+      "rect": [
+        685,
+        379,
+        857,
+        521
+      ],
+      "anchor": [
+        789,
+        522
+      ],
+      "face_regions": {
+        "eyes": [
+          [
+            797,
+            474,
+            813,
+            494
+          ]
+        ],
+        "mouth": [
+          812,
+          496,
+          824,
+          508
+        ]
+      }
+    },
+    "head4": {
+      "sheet": "atlas.png",
+      "rect": [
+        860,
+        379,
+        971,
+        519
+      ],
+      "anchor": [
+        925,
+        522
+      ],
+      "face_regions": {
+        "eyes": [
+          [
+            929,
+            467,
+            945,
+            487
+          ]
+        ],
+        "mouth": [
+          939,
+          487,
+          951,
+          499
+        ]
+      }
+    },
+    "lock5_0": {
+      "sheet": "atlas.png",
+      "rect": [
+        2,
+        550,
+        68,
+        696
+      ],
+      "anchor": [
+        108,
+        572
+      ]
+    },
+    "head5": {
+      "sheet": "atlas.png",
+      "rect": [
+        71,
+        550,
+        235,
+        693
+      ],
+      "anchor": [
+        177,
+        694
+      ]
+    },
+    "lock6_0": {
+      "sheet": "atlas.png",
+      "rect": [
+        238,
+        550,
+        303,
+        708
+      ],
+      "anchor": [
+        341,
+        587
+      ]
+    },
+    "lock6_1": {
+      "sheet": "atlas.png",
+      "rect": [
+        306,
+        550,
+        363,
+        712
+      ],
+      "anchor": [
+        262,
+        587
+      ]
+    },
+    "head6": {
+      "sheet": "atlas.png",
+      "rect": [
+        366,
+        550,
+        570,
+        691
+      ],
+      "anchor": [
+        469,
+        692
+      ]
+    },
+    "lock7_0": {
+      "sheet": "atlas.png",
+      "rect": [
+        573,
+        550,
+        633,
+        718
+      ],
+      "anchor": [
+        677,
+        587
+      ]
+    },
+    "lock7_1": {
+      "sheet": "atlas.png",
+      "rect": [
+        636,
+        550,
+        697,
+        720
+      ],
+      "anchor": [
+        596,
+        587
+      ]
+    },
+    "head7": {
+      "sheet": "atlas.png",
+      "rect": [
+        700,
+        550,
+        905,
+        692
+      ],
+      "anchor": [
+        804,
+        693
+      ]
+    },
+    "lock8_0": {
+      "sheet": "atlas.png",
+      "rect": [
+        908,
+        550,
+        973,
+        710
+      ],
+      "anchor": [
+        1014,
+        587
+      ]
+    },
+    "lock8_1": {
+      "sheet": "atlas.png",
+      "rect": [
+        2,
+        723,
+        66,
+        883
+      ],
+      "anchor": [
+        -42,
+        760
+      ]
+    },
+    "head8": {
+      "sheet": "atlas.png",
+      "rect": [
+        69,
+        723,
+        283,
+        864
+      ],
+      "anchor": [
+        175,
+        865
+      ]
+    },
+    "lock9_0": {
+      "sheet": "atlas.png",
+      "rect": [
+        286,
+        723,
+        348,
+        893
+      ],
+      "anchor": [
+        387,
+        760
+      ]
+    },
+    "lock9_1": {
+      "sheet": "atlas.png",
+      "rect": [
+        351,
+        723,
+        410,
+        891
+      ],
+      "anchor": [
+        306,
+        760
+      ]
+    },
+    "head9": {
+      "sheet": "atlas.png",
+      "rect": [
+        413,
+        723,
+        618,
+        865
+      ],
+      "anchor": [
+        514,
+        866
+      ]
+    },
+    "lock10_0": {
+      "sheet": "atlas.png",
+      "rect": [
+        621,
+        723,
+        678,
+        885
+      ],
+      "anchor": [
+        721,
+        760
+      ]
+    },
+    "lock10_1": {
+      "sheet": "atlas.png",
+      "rect": [
+        681,
+        723,
+        745,
+        881
+      ],
+      "anchor": [
+        642,
+        760
+      ]
+    },
+    "head10": {
+      "sheet": "atlas.png",
+      "rect": [
+        748,
+        723,
+        951,
+        864
+      ],
+      "anchor": [
+        848,
+        865
+      ]
+    },
+    "lock11_1": {
+      "sheet": "atlas.png",
+      "rect": [
+        954,
+        723,
+        1019,
+        869
+      ],
+      "anchor": [
+        913,
+        745
+      ]
+    },
+    "head11": {
+      "sheet": "atlas.png",
+      "rect": [
+        2,
+        896,
+        166,
+        1039
+      ],
+      "anchor": [
+        59,
+        1040
+      ]
+    },
+    "head12": {
+      "sheet": "atlas.png",
+      "rect": [
+        169,
+        896,
+        280,
+        1035
+      ],
+      "anchor": [
+        215,
+        1038
+      ],
+      "face_regions": {
+        "eyes": [
+          [
+            195,
+            983,
+            211,
+            1003
+          ]
+        ],
+        "mouth": [
+          188,
+          1003,
+          200,
+          1015
+        ]
+      }
+    },
+    "lock13_1": {
+      "sheet": "atlas.png",
+      "rect": [
+        283,
+        896,
+        356,
+        1064
+      ],
+      "anchor": [
+        251,
+        933
+      ]
+    },
+    "head13": {
+      "sheet": "atlas.png",
+      "rect": [
+        359,
+        896,
+        531,
+        1038
+      ],
+      "anchor": [
+        426,
+        1039
+      ],
+      "face_regions": {
+        "eyes": [
+          [
+            403,
+            991,
+            419,
+            1011
+          ]
+        ],
+        "mouth": [
+          392,
+          1013,
+          404,
+          1025
+        ]
+      }
+    },
+    "lock14_0": {
+      "sheet": "atlas.png",
+      "rect": [
+        534,
+        896,
+        593,
+        1061
+      ],
+      "anchor": [
+        628,
+        933
+      ]
+    },
+    "lock14_1": {
+      "sheet": "atlas.png",
+      "rect": [
+        596,
+        896,
+        663,
+        1063
+      ],
+      "anchor": [
+        548,
+        933
+      ]
+    },
+    "head14": {
+      "sheet": "atlas.png",
+      "rect": [
+        666,
+        896,
+        875,
+        1038
+      ],
+      "anchor": [
+        760,
+        1039
+      ],
+      "face_regions": {
+        "eyes": [
+          [
+            723,
+            991,
+            739,
+            1011
+          ],
+          [
+            757,
+            991,
+            773,
+            1011
+          ]
+        ],
+        "mouth": [
+          739,
+          1013,
+          751,
+          1025
+        ]
+      }
+    },
+    "lock15_0": {
+      "sheet": "atlas.png",
+      "rect": [
+        878,
+        896,
+        934,
+        1048
+      ],
+      "anchor": [
+        966,
+        933
+      ]
+    },
+    "lock15_1": {
+      "sheet": "atlas.png",
+      "rect": [
+        937,
+        896,
+        1000,
+        1055
+      ],
+      "anchor": [
+        889,
+        933
+      ]
+    },
+    "head15": {
+      "sheet": "atlas.png",
+      "rect": [
+        2,
+        1067,
+        201,
+        1208
+      ],
+      "anchor": [
+        90,
+        1209
+      ],
+      "face_regions": {
+        "eyes": [
+          [
+            58,
+            1158,
+            78,
+            1178
+          ],
+          [
+            95,
+            1158,
+            115,
+            1178
+          ]
+        ],
+        "mouth": [
+          79,
+          1180,
+          91,
+          1192
+        ]
+      }
+    }
+  },
+  "neck_mesh": true,
+  "fold_elbows": true,
+  "align_turns": true,
+  "perspective_guard": true,
+  "waist_split": false,
+  "hair_locks": true,
+  "face_palette": {
+    "skin": "#ffe4d4",
+    "lash": "#503138",
+    "lip": "#ad5150"
+  }
+}

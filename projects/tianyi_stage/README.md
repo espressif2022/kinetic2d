@@ -6,6 +6,12 @@ ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP �
 | :---: | :---: |
 | ![星歌舞台预览](../../docs/images/stage-tianyi.gif) | ![柠小柚舞台预览](../../docs/images/stage-ningxiaoyou.gif) |
 
+[柠小柚「星光花园」](../../examples/rig2/README.md#concert)提供主机演唱会样片和板端组合构建命令。可用 `TIANYI_STAGE_BACKGROUND` 指定 480 × 480 RGB565 的 ZBG1 背景，清空该选项即可恢复默认背景。
+
+## 两个标准角色
+
+[双 RIG2 示例](../../examples/rig2/README.md#双-rig2-舞台)提供星歌和柠小柚「柠檬花」的分层图集、重编及切换验证命令。配置 `TIANYI_PRIMARY_ROLE` 可以用标准 RIG2 替代原生主角色，配置 `TIANYI_SECOND_ROLE` 增加第二位角色。以下默认构建保留原有 EMS1 路径。
+
 ## 主机回归验证
 
 从 `kinetic2d` 根目录执行。编译 `RIG2` 与共享手型 `HND1` 需要安装 `tools/rig2/requirements.txt`（NumPy 与 OpenCV）：
@@ -40,7 +46,7 @@ idf.py --preview -C projects/tianyi_stage \
   build
 ```
 
-恢复默认单角色构建时清空 CMake 缓存项即可：`-DTIANYI_SECOND_ROLE= -DTIANYI_HAND_ATLAS=`。
+恢复默认单角色构建时清空 CMake 缓存项即可：`-DTIANYI_PRIMARY_ROLE= -DTIANYI_SECOND_ROLE= -DTIANYI_HAND_ATLAS=`。
 
 通过 ESP-Iris 更新整包（含应用、分区表与 `assets.bin`）：
 

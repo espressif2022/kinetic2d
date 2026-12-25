@@ -3,6 +3,7 @@
 #include "stage_rhythm.h"
 #include "stage_vmd.h"
 
+#include <algorithm>
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -61,7 +62,7 @@ size_t diff_pixels(const uint16_t *a, const uint16_t *b, int y0, int y1) {
 
 // Freeze motion, background and blink/idle clocks before comparing mouths.
 // Comparing two stage_vmd_step calls with different dt also counts arm motion.
-size_t fixed_pose_diff(uint16_t *a, uint16_t *b, const uint16_t *bg, bool use_track) {
+size_t fixed_pose_diff(uint16_t *a, uint16_t *b, const uint16_t *bg, bool use_track, bool blink = false) {
     constexpr unsigned pose = 25000;
     constexpr size_t bytes = 480 * 480 * sizeof(uint16_t);
     demo_controls(true, .5f, 0, 0, false);
@@ -74,7 +75,8 @@ size_t fixed_pose_diff(uint16_t *a, uint16_t *b, const uint16_t *bg, bool use_tr
         memcpy(fb, bg, bytes);
         demo_controls(true, .5f, !use_track && open ? .95f : 0.f, 0, false);
         if (use_track) {
-            uint8_t cue[] = {'S','N','G','1', static_cast<uint8_t>(open ? 255 : 0), 0, 128, 0, 0};
+            uint8_t cue[] = {'S','N','G','1', static_cast<uint8_t>(open && !blink ? 255 : 0),
+                             0, 128, static_cast<uint8_t>(open && blink ? 255 : 0), 0};
             assert(demo_singing_at(cue, sizeof(cue), 0));
         }
         assert(demo_step(fb, pose, pose, 1.f, 0.f));
@@ -83,17 +85,44 @@ size_t fixed_pose_diff(uint16_t *a, uint16_t *b, const uint16_t *bg, bool use_tr
     draw(b, false);
     assert(memcmp(a, b, bytes) == 0);
     draw(b, true);
-    return diff_pixels(a, b, 95, 215);
+    // The taller concert rig places its eyes above the original 95px cutoff.
+    // A frozen cue must change only a compact region of the upper body.
+    int x0 = 480, x1 = -1, y0 = 480, y1 = -1;
+    size_t count = 0;
+    for (int i = 0; i < 480*480; ++i) {
+        if (a[i] == b[i]) continue;
+        x0 = std::min(x0, i % 480);
+        x1 = std::max(x1, i % 480);
+        y0 = std::min(y0, i / 480);
+        y1 = std::max(y1, i / 480);
+        ++count;
+    }
+    if (count) {
+        printf("fixed %s changed (%d,%d)-(%d,%d)\n", blink ? "blink" : "mouth", x0, y0, x1, y1);
+        assert(x0 >= 140 && x1 < 340 && y1 <= 215);
+        assert(x1 - x0 < 110 && y1 - y0 < 65);
+    }
+    return count;
 }
 
 }  // namespace
 
 int main(int argc, char **argv) {
-    assert(argc == 3 || argc == 4 || (argc == 5 && strcmp(argv[4], "--expect-mouth") == 0));
-    const char *ems1_path = argv[1];
+    assert(argc >= 3);
+    const char *hand_path = nullptr;
+    bool expect_mouth = false;
+    bool expect_blink = false;
+    for (int i = 4; i < argc; ++i) {
+        if (strcmp(argv[i], "--expect-mouth") == 0) expect_mouth = true;
+        else if (strcmp(argv[i], "--expect-blink") == 0) expect_blink = true;
+        else if (strcmp(argv[i], "--hand-atlas") == 0 && i + 1 < argc) hand_path = argv[++i];
+        else return 2;
+    }
+    const char *primary_path = argv[1];
     const char *vmd_dir = argv[2];
 
-    const auto scene = read_file(ems1_path);
+    const auto scene = read_file(primary_path);
+    const bool primary_rig = scene.size() >= 4 && memcmp(scene.data(), "RIG2", 4) == 0;
     const auto dance = read_asset(vmd_dir, "dance.bin");
     const auto extra = read_asset(vmd_dir, "extra.bin");
     const auto fingers = read_asset(vmd_dir, "fingers.bin");
@@ -102,6 +131,11 @@ int main(int argc, char **argv) {
     assert(demo_init(scene.data(), scene.size(), dance.data(), dance.size()));
     assert(demo_extra(extra.data(), extra.size()));
     assert(demo_fingers(fingers.data(), fingers.size()));
+    std::vector<uint8_t> hands;
+    if (hand_path) {
+        hands = read_file(hand_path);
+        assert(demo_hand_atlas(hands.data(), hands.size()));
+    }
     assert(demo_idle_clips(idle_vrma.data(), idle_vrma.size()));
 
     stage_vmd_init(0);
@@ -149,9 +183,9 @@ int main(int argc, char **argv) {
     assert(ax0 > 180.0f && ax0 < 300.0f);
     assert(diff_pixels(fb_a, bg, 100, 400) > 5000);
 
-    const size_t mouth_diff = fixed_pose_diff(fb_a, fb_b, bg, false);
-    printf("vmd_test native vocal diff pixels=%zu\n", mouth_diff);
-    assert(mouth_diff > 15);
+    const size_t mouth_diff = fixed_pose_diff(fb_a, fb_b, bg, primary_rig);
+    printf("vmd_test primary %s vocal diff pixels=%zu\n", primary_rig ? "RIG2" : "EMS1", mouth_diff);
+    if (!primary_rig || expect_mouth) assert(mouth_diff > 15);
 
     /* 3. Verify 4-bank cycling & distinct dance frames. */
     uint16_t bank_hashes[4][480 * 480 / 480];
@@ -177,11 +211,29 @@ int main(int argc, char **argv) {
     /* 5. Optional RIG2 canonical pipeline verification via identical stage_app demo_init entry. */
     if (argc >= 4) {
         const auto rig2 = read_file(argv[3]);
-        // Attach to the running native renderer. The dance clock and
-        // audio generation must survive repeated view swaps.
+        // Invalid input must not displace the primary or consume the second slot.
         assert(!demo_select_role(true));
+        assert(!demo_attach_role(rig2.data(), 8));
+        assert(!demo_select_role(true));
+        assert(demo_select_role(false));
         assert(demo_attach_role(rig2.data(), rig2.size()));
         assert(!demo_attach_role(rig2.data(), rig2.size()));
+        // Same fixed pose must show two distinct portraits, then restore the first.
+        if (primary_rig && scene != rig2) {
+            auto draw_role = [&](bool alternate, uint16_t *fb) {
+                assert(demo_select_role(alternate));
+                demo_reset_motion();
+                demo_controls(true, .5f, 0.f, 0.f, false);
+                memcpy(fb, bg, sizeof(bg));
+                assert(demo_step(fb, 25000, 25000, 1.f, 0.f));
+            };
+            draw_role(false, fb_a);
+            draw_role(true, fb_b);
+            assert(diff_pixels(fb_a, fb_b, 80, 420) > 500);
+            draw_role(false, fb_b);
+            assert(memcmp(fb_a, fb_b, sizeof(fb_a)) == 0);
+            puts("RIG2 primary / alternate / primary fixed pose passed");
+        }
         for (int i = 0; i < 120; ++i) {
             const unsigned current_bank = stage_vmd_bank_index();
             assert(demo_select_role((i & 1) == 0));
@@ -192,6 +244,7 @@ int main(int argc, char **argv) {
             assert(diff_pixels(fb_a, bg, 80, 420) > 4000);
         }
         puts("120 live switches passed");
+        assert(demo_select_role(true)); // Reinitialize with the companion active.
         assert(demo_init(rig2.data(), rig2.size(), dance.data(), dance.size()));
         assert(demo_extra(extra.data(), extra.size()));
         assert(demo_idle_clips(idle_vrma.data(), idle_vrma.size()));
@@ -203,7 +256,13 @@ int main(int argc, char **argv) {
 
         const size_t rig2_mouth_diff = fixed_pose_diff(fb_a, fb_b, bg, true);
         printf("vmd_test RIG2 SNG1 diff pixels=%zu\n", rig2_mouth_diff);
-        if (argc == 5) assert(rig2_mouth_diff > 15);
+        if (expect_mouth) assert(rig2_mouth_diff > 15);
+        if (expect_blink) {
+            // The SNG1 accent closes the eyes independently of the mouth.
+            const size_t blink_diff = fixed_pose_diff(fb_a, fb_b, bg, true, true);
+            printf("vmd_test RIG2 blink diff pixels=%zu\n", blink_diff);
+            assert(blink_diff > 15);
+        }
 
         for (float yaw : {0.0f, 35.0f, 90.0f, 135.0f, 180.0f, -125.0f, -45.0f}) {
             stage_fx_draw_backdrop(fb_a, bg, 6.0f, &fx);

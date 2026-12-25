@@ -24,6 +24,12 @@ add_test(NAME stage_vmd_test COMMAND stage_vmd_test
     ${CMAKE_CURRENT_SOURCE_DIR}/../wardrobe/tianyi_live.ems1
     ${TIANYI_VMD_MAIN})
 
+add_executable(stage_concert concert.cpp ../main/stage_fx.c ../main/stage_ems1.c
+    ${TIANYI_VMD_MAIN}/demo.c ${TIANYI_VMD_MAIN}/dance_clock.cpp)
+target_include_directories(stage_concert PRIVATE ../main ${TIANYI_VMD_MAIN})
+target_link_libraries(stage_concert PRIVATE emote::motion ZLIB::ZLIB m)
+target_compile_options(stage_concert PRIVATE -Wall -Wextra)
+
 add_executable(stage_capture capture.c ../main/stage_dance.c ../main/stage_ems1.c ../main/stage_fx.c)
 target_include_directories(stage_capture PRIVATE ../main)
 target_link_libraries(stage_capture PRIVATE emote::motion ZLIB::ZLIB m)

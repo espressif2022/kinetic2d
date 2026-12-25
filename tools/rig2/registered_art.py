@@ -28,6 +28,11 @@ RIG2_VIEW_SLOTS = (
 )
 EMPTY_SLOT = 0xFFFF
 RIG2_CANONICAL_FLAG = 0x80
+RIG2_POSES_FLAG = 0x100
+RIG2_HEAD_2X_FLAG = 0x200
+RIG2_BODY_2X_FLAG = 0x400
+RIG2_FRONT_HAIR_FLAG = 0x800
+RIG2_WING_PAIR_FLAG = 0x1000
 
 
 def write_profile(stream, profile):
@@ -345,7 +350,7 @@ def _lock_coverage_bytes(pool_entry):
     return bytes(rows)
 
 
-def _turn_offsets(heads):
+def _turn_offsets(heads, density=1):
     """Estimate local correspondence on the source sheets, once at pack time.
     Fit both directions to the renderer's existing 4x4 grid, in pivot space.
     """
@@ -360,21 +365,19 @@ def _turn_offsets(heads):
             while span < 8 and heads[(slot+span*direction)%16][0] == heads[slot][0]:
                 span += 1
             centers.append(-direction*min(.58,span*np.pi/16))
-        if sum(abs(a) for a in centers) < .46:
-            continue
         # Approximate emit_reg_head_hair_mesh at the slot boundary with
         # neutral pitch. Use the same diagonal for each triangle as the C
         # renderer. Neither these samples nor optical flow run on the MCU.
         frames, meshes = [], []
         side = 192
-        factor = 110 / max(max(p[1].shape[:2]) for p in pair)
+        factor = 110 * density / max(max(p[1].shape[:2]) for p in pair)
         for (_, image, pivot), angle in zip(pair, centers):
             h,w = image.shape[:2]
             y,x = np.mgrid[0:h:4j,0:w:4j]
-            x,y = x-pivot[0],y-pivot[1]
+            x,y = (x-pivot[0])/density,(y-pivot[1])/density
             sy = np.sin(angle)
-            nx = np.clip(x/max(24,w*.45),-1,1)
-            ht = max(24,pivot[1])
+            nx = np.clip(x/max(24,w*.45/density),-1,1)
+            ht = max(24,pivot[1]/density)
             ny = np.clip((y+.42*ht)/(.75*ht),-1,1)
             t = np.clip((4-y)/32,0,1)
             dome = np.maximum(0,1-.65*nx**2-.30*ny**2)
@@ -448,10 +451,32 @@ def _face_regions(head):
 FACE_LAYERS = ('sclera', 'iris', 'lash', 'brow', 'blink', 'happy', 'smile', 'open', 'round')
 
 
+def _scaled_texture(image, spec, density):
+    layer, pivot, vector = sprite(image, spec)
+    if density == 2:
+        # Limit shimmer from fine strokes when the player minifies a 2x sprite.
+        texels, offset = layer
+        layer = (cv2.GaussianBlur(texels, (5, 5), .53), offset)
+    return layer, pivot, vector
+
+
+def _pose_patch(image, head, density):
+    """Keep just the aligned expression window, in untrimmed head UVs."""
+    (pixels, _), _, _ = _scaled_texture(image, head, density)
+    boxes = np.frombuffer(_face_regions(head), '<f4').reshape(3, 4)
+    boxes = boxes[boxes[:, 2] > 0]
+    if not len(boxes):
+        raise ValueError('rest_sheet requires face regions')
+    lo = np.maximum(0, np.floor((boxes[:, :2] - boxes[:, 2:]).min(axis=0)).astype(int) - 1)
+    hi = np.ceil((boxes[:, :2] + boxes[:, 2:]).max(axis=0)).astype(int) + 2
+    return pixels[lo[1]:hi[1], lo[0]:hi[0]], lo
+
+
 def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=False,
               fold_elbows=False, align_turns=False, perspective_guard=False,
               face_data=None, face_layers=None, layered_views=0,
-              waist_split=True, strict=True):
+              waist_split=True, strict=True, face_poses=None, head_density=1,
+              body_density=1, front_hair_views=0, wing_pair=None):
     """Pack canonical, pre-baked, zlib-compressed RIG2 bundle ready for Host and ESP32-S31."""
     for flag_val, flag_name in ((neck_mesh, 'neck_mesh'), (fold_elbows, 'fold_elbows'),
                                 (align_turns, 'align_turns'), (perspective_guard, 'perspective_guard'),
@@ -460,6 +485,8 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
             raise ValueError(f'{flag_name} must be boolean')
     if len(views) != 16:
         raise ValueError('RIG2 requires 16 views')
+    if type(head_density) is not int or head_density not in (1, 2):
+        raise ValueError('head_density must be 1 or 2')
     values = _validate_profile(profile)
     pool = []
     pool_index = {}
@@ -569,7 +596,7 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
 
             if name == 'head':
                 head_ids.append(idx)
-                below_neck = float((oy + h) - pivot_xy[1])
+                below_neck = float((oy + h) - pivot_xy[1]) / head_density
                 if strict and covers_arms and below_neck > 26.0:
                     raise ValueError(
                         f"View {view_idx}: 'head' extends {below_neck:.1f}px below neck pivot on "
@@ -577,6 +604,7 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
                     )
                 if view_idx == 0:
                     front_head_geom = (ox, oy, w, h, float(pivot_xy[1]))
+                vector = vector / head_density
                 if align_turns:
                     heads.append((idx, np.frombuffer(buf, np.uint8).reshape(h, w, 4), pivot_xy - [ox, oy]))
             elif name == 'body':
@@ -605,9 +633,9 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
     body_nom = _compute_span_nominals(body_ids)
     if front_head_geom is not None:
         _, hy0, hw0, _, hpiv_y = front_head_geom
-        above = max(24.0, hpiv_y - hy0)
+        above = max(24.0, (hpiv_y - hy0) / head_density)
         head_env = (
-            float(min(54.0, max(28.0, hw0 * 0.50))),
+            float(min(54.0, max(28.0, hw0 * 0.50 / head_density))),
             float(min(46.0, max(24.0, above * 0.52))),
             float(above * 0.48),
         )
@@ -638,6 +666,33 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
             ids.append(idx)
         flags |= 64
 
+    if type(body_density) is not int or body_density not in (1, 2):
+        raise ValueError('body_density must be 1 or 2')
+    if body_density == 2:
+        flags |= RIG2_BODY_2X_FLAG
+    if front_hair_views:
+        if not 0 < front_hair_views <= 0xffff:
+            raise ValueError('Invalid front hair mask')
+        flags |= RIG2_FRONT_HAIR_FLAG
+    if head_density == 2:
+        flags |= RIG2_HEAD_2X_FLAG
+    if face_poses is not None:
+        if not face_data or len(face_poses) != 16:
+            raise ValueError('face_poses requires a face table and 16 view slots')
+        pose_ids = []
+        for i, pair in enumerate(face_poses):
+            if len(pair) != 2 or (any(f is not None for f in pair) and layered_views & (1 << i)):
+                raise ValueError('Expected two pose slots per non-layered view')
+            pose_ids.extend(intern_layer(f)[0] if f is not None else EMPTY_SLOT for f in pair)
+        flags |= RIG2_POSES_FLAG
+
+    if wing_pair is not None:
+        layer, pivot, mount = wing_pair
+        if not np.all(np.abs([pivot, mount]) <= 480):
+            raise ValueError('Invalid wing pivot or mount')
+        wing_id, _ = intern_layer(layer)
+        flags |= RIG2_WING_PAIR_FLAG
+
     payload = io.BytesIO()
     payload.write(struct.pack('<19fI', *values, flags))
     payload.write(struct.pack('<3H', *expr_indices))
@@ -653,8 +708,14 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
         payload.write(face_data)
     if face_layers is not None:
         payload.write(struct.pack('<10H', layered_views, *ids))
+    if face_poses is not None:
+        payload.write(struct.pack('<32H', *pose_ids))
+    if front_hair_views:
+        payload.write(struct.pack('<H', front_hair_views))
+    if wing_pair is not None:
+        payload.write(struct.pack('<H4f', wing_id, *pivot, *mount))
     if align_turns:
-        payload.write(_turn_offsets(heads))
+        payload.write(_turn_offsets(heads, head_density))
     raw = payload.getvalue()
     compressed = zlib.compress(raw, level=9)
     return b'RIG2' + struct.pack('<I', len(raw)) + compressed
@@ -725,7 +786,31 @@ def compile_sheet(path, fmt='rig2', *, strict=True):
     layered_views = 0
     if 'face_layers' in data:
         face_layers = {key: part(ref)[0] for key, ref in data['face_layers'].items()}
+    density = data.get('head_density', 1)
+    if type(density) is not int or density not in (1, 2):
+        raise ValueError('head_density must be 1 or 2')
+
+    @lru_cache(None)
+    def head_art(ref):
+        spec = data['parts'][ref]
+        head = {**spec, 'scale': [d * density for d in spec.get('scale', (1, 1))]}
+        pair = tuple(_pose_patch(load(head[key]), head, density) if key in head else None
+                     for key in ('rest_sheet', 'smile_sheet'))
+        return head, _scaled_texture(load(head['sheet']), head, density), pair
+
+    body_density = data.get('body_density', 1)
+    if type(body_density) is not int or body_density not in (1, 2):
+        raise ValueError('body_density must be 1 or 2')
+
+    @lru_cache(None)
+    def body_part(ref):
+        spec = data['parts'][ref]
+        scaled = {**spec, 'scale': [d * body_density for d in spec.get('scale', (1, 1))]}
+        return _scaled_texture(load(spec['sheet']), scaled, body_density)
+
     views = []
+    front_hair_views = 0
+    face_poses = []
     for index, key in enumerate(data['directions']):
         view = data['views'][key]
         slots = {**data.get('defaults', {}), **view['slots']}
@@ -733,19 +818,48 @@ def compile_sheet(path, fmt='rig2', *, strict=True):
             if not face_layers or not data['parts'][slots['head']].get('face_regions'):
                 raise ValueError('layered_face requires face_regions and face_layers')
             layered_views |= 1 << index
+        head, primary, pair = head_art(slots['head'])
+        face_poses.append(pair)
         if face_data is not None:
-            face_data += _face_regions(data['parts'][slots['head']])
-        views.append((view.get('covers_arms', False),
-                      {slot: part(ref) for slot, ref in slots.items() if ref is not None}))
+            face_data += _face_regions(head)
+        if type(view.get('front_hair', False)) is not bool:
+            raise ValueError('front_hair must be boolean')
+        if view.get('front_hair'):
+            if view.get('covers_arms') or not slots.get('hair') or not slots.get('hair_c'):
+                raise ValueError('front_hair requires a front view with hair and a separate rear lock')
+            front_hair_views |= 1 << index
+        pieces = {'head': primary}
+        for slot, ref in slots.items():
+            if ref is None or slot == 'head':
+                continue
+            if body_density == 2 and (slot in ('body', 'skirt') or slot.startswith(('l_', 'r_'))
+                                     or (slot == 'hair' and view.get('front_hair'))):
+                pieces[slot] = body_part(ref)
+            else:
+                pieces[slot] = part(ref)
+        views.append((view.get('covers_arms', False), pieces))
 
     front_slots = {**data.get('defaults', {}), **data['views'][data['directions'][0]]['slots']}
     head0_ref = front_slots['head']
     expressions = {}
     for expr_key, ref in data.get('expressions', {}).items():
         if ref is not None:
+            if density != 1:
+                raise ValueError('Front overlays require head_density 1')
             expressions[expr_key] = _align_expression_to_head(
                 part(ref), data['parts'][ref], part(head0_ref), data['parts'][head0_ref]
             )
+
+    wing_pair = None
+    if 'wing_pair' in data:
+        wing = data['wing_pair']
+        (pixels, offset), pivot, _ = body_part(wing['part'])
+        opacity = wing.get('opacity', 1)
+        if not 0 < opacity <= 1:
+            raise ValueError('Invalid wing opacity')
+        # The sprite pool stores premultiplied BGRA, including translucent accessories.
+        light = np.rint(pixels.astype('f') * opacity).astype('u1')
+        wing_pair = ((light, offset), pivot, wing['mount'])
 
     return pack_rig2(
         data['profile'], views,
@@ -758,6 +872,11 @@ def compile_sheet(path, fmt='rig2', *, strict=True):
         face_data=face_data,
         face_layers=face_layers,
         layered_views=layered_views,
+        face_poses=face_poses if any(f is not None for pair in face_poses for f in pair) else None,
+        head_density=density,
+        body_density=body_density,
+        front_hair_views=front_hair_views,
+        wing_pair=wing_pair,
         waist_split=data.get('waist_split', True),
         strict=strict,
     )
