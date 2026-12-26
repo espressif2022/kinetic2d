@@ -63,6 +63,20 @@ class Release(unittest.TestCase):
             self.add(PORTRAIT.with_name('bust03.ems1'), force=True)
         self.assertEqual(self.snapshot(), before)
 
+    def test_interrupt_immediately_after_rename(self):
+        original = Path.replace
+        def interrupt(src, dst):
+            original(src, dst)
+            if src.parent.name == 'assets' and dst.parent == self.assets and dst != self.catalog:
+                raise KeyboardInterrupt()
+        for existing in (False, True):
+            if existing:
+                self.add()
+            before = self.snapshot()
+            with patch.object(Path, 'replace', interrupt), self.assertRaises(KeyboardInterrupt):
+                self.add(PORTRAIT.with_name('bust03.ems1'), force=existing)
+            self.assertEqual(before, self.snapshot())
+
     def test_partition_overhead(self):
         self.partition.write_text(f'assets,data,spiffs,0,{PORTRAIT.stat().st_size + 1024},')
         self.font.write_bytes(bytes(2048))

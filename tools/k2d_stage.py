@@ -171,11 +171,27 @@ def archive(files, sources, manifest, png, report):
     return package(entries, manifest)
 
 
+def check_inventory(names, size):
+    if len(names) > 512 or len(names) != len(set(names)) or 'project.json' not in names:
+        raise ValueError('Invalid project ZIP inventory')
+    if size > 128 << 20:
+        raise ValueError('Uncompressed project ZIP exceeds 128 MiB')
+    for name in names:
+        if any(part.startswith('.') for part in Path(name).parts):
+            raise ValueError(f'Hidden project entry: {name}')
+        if name not in ('project.json', 'THIRD_PARTY_NOTICES.md') and not name.startswith(
+                ('source/', 'companion/', 'hands/', 'stage/', 'runtime/', 'review/')):
+            raise ValueError(f'Unexpected project file: {name}')
+
+
 def package(entries, manifest):
     entries['THIRD_PARTY_NOTICES.md'] = (ROOT / 'THIRD_PARTY_NOTICES.md').read_bytes()
     manifest.update(hardware='unverified', visual_review='pending',
                     sha256={name: digest(data) for name, data in entries.items()})
     entries['project.json'] = json.dumps(manifest, ensure_ascii=False, indent=2).encode()
+    check_inventory(entries, sum(map(len, entries.values())))
+    if len(entries['project.json']) > 1 << 20:
+        raise ValueError('Oversized project.json')
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, 'w', zipfile.ZIP_DEFLATED) as z:
         for name, data in sorted(entries.items()):
@@ -187,21 +203,13 @@ def unpack(path, directory):
     """Only write regular files to an isolated, empty staging directory."""
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
-        if len(names) > 512 or len(names) != len(set(names)) or 'project.json' not in names:
-            raise ValueError('Invalid project ZIP inventory')
-        if sum(i.file_size for i in z.infolist()) > 128 << 20:
-            raise ValueError('Uncompressed project ZIP exceeds 128 MiB')
+        check_inventory(names, sum(i.file_size for i in z.infolist()))
         for name in names:
             dest = local(directory, name)
-            if any(part.startswith('.') for part in Path(name).parts):
-                raise ValueError(f'Hidden project entry: {name}')
-            if name != 'project.json' and not name.startswith(
-                    ('source/', 'companion/', 'hands/', 'stage/', 'runtime/', 'review/')) and name != 'THIRD_PARTY_NOTICES.md':
-                raise ValueError(f'Unexpected project file: {name}')
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(z.read(name))
     hashes = configuration(directory)['sha256']
-    if set(hashes) != set(names) - {'project.json'}:
+    if not isinstance(hashes, dict) or set(hashes) != set(names) - {'project.json'}:
         raise ValueError('Project inventory mismatch')
     for name, expected in hashes.items():
         if digest(local(directory, name).read_bytes()) != expected:

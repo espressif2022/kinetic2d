@@ -230,7 +230,7 @@ def publish(path, args, r):
         raise ValueError('Select --dry-run or --write explicitly')
     options = dict(force=args.force, dry_run=args.dry_run)
     if args.target == 'xiaozhi_dafeiyu':
-        out = reg.register_xiaozhi_outfit(path, args.id, args.name, parent_role=args.parent_role,
+        out = reg.register_xiaozhi_outfit(path, args.id, args.name, parent_role=args.parent_role or 'dafeiyu',
                                          base_assets=args.base_assets, **options)
     else:
         out = reg.register_roster_showcase(path, args.id, args.name, font_file=args.font_file,
@@ -346,6 +346,12 @@ def execute(args, r, work):
         raise ValueError(f"Detected {r['route']}, requested {args.route}")
     if cmd != 'register' and (args.dry_run or args.write or args.force or args.id or args.name or args.base_assets):
         raise ValueError('Registration options are only valid for register')
+    if args.parent_role is not None and (cmd != 'register' or args.target != 'xiaozhi_dafeiyu'):
+        raise ValueError('--parent-role requires XiaoZhi registration')
+    if args.base_assets and args.target != 'xiaozhi_dafeiyu':
+        raise ValueError('--base-assets requires XiaoZhi registration')
+    if args.font_file and args.target == 'xiaozhi_dafeiyu':
+        raise ValueError('XiaoZhi uses --base-assets, not --font-file')
     if args.font_file and cmd not in ('pack', 'register'):
         raise ValueError('--font-file requires pack or register')
     if args.include_original and cmd not in ('import', 'export'):
@@ -374,6 +380,10 @@ def execute(args, r, work):
         raise ValueError(f'{cmd} requires --out')
     if args.out:
         dest = args.out.resolve()
+        managed = [ROOT / 'projects' / name / 'assets' for name in SHOWCASES]
+        managed.append(ROOT / 'projects/tianyi_stage/wardrobe')
+        if dest.name == 'catalog.json' or any(dest.is_relative_to(d.resolve()) for d in managed):
+            raise ValueError('Output would overwrite managed assets. Use a build directory.')
         if dest in {BANK / n for n in rig.BANKS} or dest == ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg':
             raise ValueError('Output would overwrite a built-in stage dependency')
         if path.is_dir() and dest.is_relative_to(path) and dest.exists():
@@ -461,7 +471,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def main():
-    p = Parser(description=__doc__)
+    p = Parser(description=__doc__, allow_abbrev=False)
     p.add_argument('command', choices=('inspect', 'validate', 'build', 'preview', 'export', 'import', 'register', 'pack'))
     p.add_argument('input', type=Path)
     for opt in ('out', 'recipe', 'hands', 'background', 'companion', 'font-file', 'base-assets'):
@@ -476,7 +486,7 @@ def main():
     p.add_argument('--shot', choices=['full'], default='full')
     p.add_argument('--id')
     p.add_argument('--name')
-    p.add_argument('--parent-role', default='dafeiyu')
+    p.add_argument('--parent-role')
     for opt in ('json', 'force', 'include-original'):
         p.add_argument('--' + opt, action='store_true')
     mode = p.add_mutually_exclusive_group()

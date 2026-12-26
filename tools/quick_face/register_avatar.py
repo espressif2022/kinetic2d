@@ -106,11 +106,14 @@ def _commit(staged, directory, names):
     written = []
     try:
         for name in names:
-            (staged / name).replace(directory / name)
+            # Record intent before rename. An interrupt can arrive immediately after it.
             written.append(name)
+            (staged / name).replace(directory / name)
         journal.unlink()
     except BaseException:
         for name in reversed(written):
+            if (staged / name).exists():
+                continue  # The rename never took place.
             if (backup / name).exists():
                 (backup / name).replace(directory / name)
             else:
@@ -238,7 +241,7 @@ def register_xiaozhi_outfit(ems1_path, outfit_id, display_name, *, project_root=
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('ems1', type=Path, help='Path to compiled portrait .ems1 file')
     parser.add_argument('--target', choices=('quick_face_showcase', 'roster_showcase', 'xiaozhi_dafeiyu'), required=True)
     parser.add_argument('--id', required=True, help='Lowercase identifier (e.g. my_avatar)')

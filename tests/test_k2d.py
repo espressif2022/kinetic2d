@@ -92,6 +92,17 @@ class K2dCli(unittest.TestCase):
                              '--id', 'test_new', '--name', 'sample')
         self.assertIn('dry-run', str(self.payload(result, False)['diagnostics']))
 
+    def test_protected_outputs_and_explicit_options(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / 'catalog.json'
+            out.write_bytes(b'prior')
+            result = self.invoke('preview', PORTRAIT, '--out', out)
+            self.assertIn('managed assets', str(self.payload(result, False)['diagnostics']))
+            self.assertEqual(out.read_bytes(), b'prior')
+        result = self.invoke('register', PORTRAIT, '--wr')
+        self.assertIn('unrecognized', str(self.payload(result, False)['diagnostics']))
+        self.payload(self.invoke('inspect', PORTRAIT, '--parent-role', 'unused'), False)
+
     def test_import_rejects_bad_hash_and_traversal(self):
         with tempfile.TemporaryDirectory() as tmp:
             archive, project = Path(tmp) / 'broken.k2d', Path(tmp) / 'result'
@@ -101,7 +112,7 @@ class K2dCli(unittest.TestCase):
                                entry=name, sha256={name: '0' * 64})))
                     z.writestr(name, b'{}')
                 data = self.payload(self.invoke('import', archive, '--out', project), False)
-                self.assertRegex(str(data['diagnostics']), 'digest mismatch|relative project file')
+                self.assertRegex(str(data['diagnostics']), 'digest mismatch|relative project file|Hidden project entry')
                 self.assertFalse(project.exists())
 
     def test_image_auto_detection_and_manual_fallback(self):
