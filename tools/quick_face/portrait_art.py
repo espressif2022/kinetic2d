@@ -87,6 +87,7 @@ def skin_patch(
     eye: bool = False,
     smile: bool = False,
     protect_hair: bool = True,
+    lid: dict | None = None,
 ) -> Image.Image:
     """Sample surrounding skin tones around ``box`` to synthesize a blink or mouth-cavity patch.
 
@@ -98,6 +99,9 @@ def skin_patch(
         protect_hair: When True (with ``eye=True``), preserve dark hair strands connected
             to the top edge of the eye box instead of painting over them.
     """
+    if lid is None:
+        from recipe import settings
+        lid = settings({})['lid']
     arr = np.asarray(image)
     x0, y0, x1, y1 = box
     w, h = x1 - x0 + 1, y1 - y0 + 1
@@ -130,10 +134,10 @@ def skin_patch(
     nx = (xx - (w - 1) * 0.5) / max(1.0, w * 0.5)
     ny = (yy - (h - 1) * 0.5) / max(1.0, h * 0.5)
     rad = np.sqrt(nx * nx + ny * ny)
-    alpha = np.clip((1.08 - rad) / 0.28, 0.0, 1.0)
+    alpha = np.clip((1.08 - rad) / lid['blend'], 0.0, 1.0)
 
     # Mild vertical shading gradient (slightly warmer/darker toward the lower lid).
-    grad = 1.0 - 0.04 * np.clip(ny, -1.0, 1.0)
+    grad = 1.0 - lid['shade'] * np.clip(ny, -1.0, 1.0)
     rgb = np.clip(skin_rgb[None, None, :] * grad[:, :, None], 0, 255).astype(np.uint8)
 
     patch = np.zeros((h, w, 4), dtype=np.uint8)
@@ -146,7 +150,7 @@ def skin_patch(
         crop = arr[y0:y1 + 1, x0:x1 + 1]
         crop_luma = crop[:, :, :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114])
         dark = (crop[:, :, 3] >= 128) & (crop_luma < skin_luma - 22.0)
-        hair = _top_connected_mask(dark)
+        hair = _top_connected_mask(dark) & (ny <= lid['hair_top'] + lid['hair_curve'] * nx**2)
         # Do not let hair mask swallow the entire eye; only protect when <= 55% of box.
         if 0 < int(hair.sum()) <= int(0.55 * h * w):
             patch[hair, 3] = 0
@@ -157,8 +161,8 @@ def skin_patch(
         # Dark lash stroke derived from skin luminance so it matches anime & painterly art.
         lash_val = max(24, min(72, int(skin_luma * 0.26)))
         lash_col = (lash_val, int(lash_val * 0.84), int(lash_val * 0.80), 235)
-        stroke = max(2, min(4, round(h * 0.14)))
-        mx0, mx1 = max(1, int(w * 0.14)), min(w - 2, int(w * 0.86))
+        stroke = max(2, min(4, round(h * lid['lash_width'])))
+        mx0, mx1 = max(1, int(w * lid['lash_start'])), min(w - 2, int(w * lid['lash_end']))
         if smile:
             # Upward cheerful arc (^ ^)
             cy = h * 0.62
@@ -172,8 +176,8 @@ def skin_patch(
             ]
         else:
             # Gentle downward closed-lid curve
-            cy = h * 0.56
-            dip = max(1.5, h * 0.18)
+            cy = h * lid['center']
+            dip = max(1.5, h * lid['dip'])
             pts = [
                 (
                     mx0 + (mx1 - mx0) * t,
@@ -189,7 +193,7 @@ def skin_patch(
             crop = arr[y0:y1 + 1, x0:x1 + 1]
             crop_luma = crop[:, :, :3].astype(np.float32) @ np.array([0.299, 0.587, 0.114])
             dark = (crop[:, :, 3] >= 128) & (crop_luma < skin_luma - 22.0)
-            hair = _top_connected_mask(dark)
+            hair = _top_connected_mask(dark) & (ny <= lid['hair_top'] + lid['hair_curve'] * nx**2)
             if 0 < int(hair.sum()) <= int(0.55 * h * w):
                 arr_out[hair, 3] = 0
             img = Image.fromarray(arr_out, 'RGBA')

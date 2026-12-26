@@ -46,6 +46,9 @@ function addProject(p, replaceId = null) {
 function refresh(p) {
   $('roles').value = p.id;
   $('save').disabled = false;
+  $('archive').hidden = !p.saved;
+  $('archive').href = '/quick-files/' + p.id + ($('original').checked ? '/project-original.zip' : '/project.zip');
+  $('archive').download = safeFilename(p.name) + '.zip';
   $('download').hidden = !p.saved;
   $('download').href = '/quick-files/' + p.id + '/front.ems1';
   $('download').download = safeFilename(p.name) + '_portrait.ems1';
@@ -59,15 +62,15 @@ async function loadImage(src) {
 }
 
 async function selectProject(p, token) {
-  if (!images.has(p.id)) {
-    const root = '/quick-files/' + p.id + '/';
-    const [frames, source] = await Promise.all([
-      Promise.all([0, 1, 2, 3].map(i => loadImage(root + i + '.png'))),
-      p.boxes ? loadImage(root + 'source.png').catch(() => null) : null,
-    ]);
-    images.set(p.id, { frames, source });
-  }
+  // A save or import can replace the inspection frames without changing the project ID.
+  const root = '/quick-files/' + p.id + '/';
+  const [frames, source] = await Promise.all([
+    Promise.all([0, 1, 2, 3].map(i => loadImage(root + i + '.png'))),
+    p.boxes ? loadImage(root + 'source.png').catch(() => null) : null,
+  ]);
   if (token !== epoch) return;
+  images.clear();
+  images.set(p.id, { frames, source });
   active = p;
   pending = null;
   lastKey = '';
@@ -77,7 +80,13 @@ async function selectProject(p, token) {
   location.hash = p.id;
   paintInspection();
   const kb = p.ems1Bytes ? ` · ${(p.ems1Bytes / 1024).toFixed(1)} KB` : '';
-  $('status').textContent = p.method + kb + (p.saved ? ' · 已保存实包' : ' · 预览就绪');
+  const native = p.inspection === 'native';
+  const inspection = native ? '原生加载通过 · 已生成实帧'
+    : p.inspection === 'static' ? '静态模拟 · 原生加载未验证 · 无口型变化'
+    : '旧版预览 · 未验证，请重新保存';
+  $('lipLabel').textContent = native ? '张嘴极值' : '口型未验证';
+  $('status').textContent = [p.method + kb, '已编译', p.saved ? '已保存' : '草稿',
+    inspection, '画面待人工复核'].join(' · ');
   draw();
 }
 
@@ -176,6 +185,7 @@ async function submitImport(q, token) {
     $('status').textContent = '未识别到可靠双眼，请点击画面左侧眼睛中心。';
     return;
   }
+  appConfig.native_renderer = p.inspection === 'native';
   addProject(p);
   await selectProject(p, token);
   if (token === epoch && line.paused && line.currentTime === 0) {
@@ -187,7 +197,7 @@ async function submitImport(q, token) {
 
 async function upload(f) {
   if (!f) return;
-  if (f.size > 16 * 1024 * 1024) throw Error('图片超过 16 MiB');
+  if (f.size > 16 * 1024 * 1024) throw Error('图片或工程超过 16 MiB，请用命令行导入');
   const token = ++epoch;
   active = null;
   pending = null;
@@ -196,6 +206,7 @@ async function upload(f) {
   lastKey = '';
   $('save').disabled = true;
   $('download').hidden = true;
+  $('archive').hidden = true;
   $('empty').hidden = true;
   ctx.clearRect(0, 0, 480, 480);
   $('status').textContent = '正在从立绘生成 EMS1 实包…';
@@ -208,6 +219,14 @@ async function upload(f) {
   });
   if (token !== epoch) return;
 
+  const preset = $('recipe').files[0];
+  if (/\.zip$/i.test(f.name) || preset) {
+    const projectZip = /\.zip$/i.test(f.name);
+    const recipe = projectZip ? undefined : JSON.parse(await preset.text());
+    $('recipe').value = '';
+    await submitImport({image: data.split(',')[1], recipe, projectZip}, token);
+    return;
+  }
   const anchors = appConfig.mediapipe_ready
     ? await locateFace(f).catch(() => null)
     : null;
@@ -272,6 +291,8 @@ $('clipSelect').onchange = () => {
   clipStartTime = performance.now();
   lastKey = '';
 };
+$('original').onchange = () => { if (active) refresh(active); };
+$('recipe').onchange = () => { $('status').textContent = '已选配方，请选择对应的立绘。'; };
 $('file').onchange = e => {
   upload(e.target.files[0]).catch(report);
   e.target.value = '';
@@ -292,9 +313,8 @@ $('save').onclick = async () => {
     const saved = await post('save', { id: p.id });
     addProject(saved);
     if (token === epoch) {
-      active = saved;
-      refresh(saved);
-      $('status').textContent = '已从源工程重编并校验通过，可下载 EMS1 或使用 register_avatar.py 烧录到设备。';
+      appConfig.native_renderer = saved.inspection === 'native';
+      await selectProject(saved, token);
     }
   } catch (e) {
     if (token === epoch) {

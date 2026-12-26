@@ -55,7 +55,7 @@ Open [Quick Face Studio](http://127.0.0.1:8765/) and drop in [Lihe](examples/qui
 
 <img src="docs/images/quick-face-studio.png" width="740" alt="Quick Face Studio showing Lihe, the facial anchors and native preview frames">
 
-The screenshot uses the [calibrated Lihe example](examples/quick-face-bust/README.md). NumPy and manual placement work offline. Optional MediaPipe inference runs in the browser only. To rebuild the sample on Linux with GNU patch, CMake and sanitizer support, run `python3 examples/quick-face-bust/build.py`.
+The screenshot uses the [calibrated Lihe example](examples/quick-face-bust/README.md). NumPy and manual placement work offline. Optional MediaPipe inference runs in the browser only. To rebuild the sample on Linux with CMake and sanitizer support, run `python3 examples/quick-face-bust/build.py`.
 
 [Quick Face Showcase](projects/quick_face_showcase/README.md) cycles through ten calibrated portraits on ESP32-S31 with eight expressions (idle, speak, happy, sparkle, shy, surprised, angry, and teary). Speech is driven by a synthetic level envelope. No speech service or XiaoZhi submodule is required.
 

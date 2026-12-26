@@ -1,4 +1,7 @@
 {
+  "schema": "kinetic2d.quick-face/1",
+  "lid": {"blend": 0.26, "shade": 0.02, "hair_top": -0.83, "hair_curve": 0.36,
+          "lash_start": 0.17, "lash_end": 0.83, "center": 0.5, "dip": 0.13},
   "name": "02",
   "anchors": [[198,213], [284,213], [241,268]],
   "boxes": [[160,183,236,237], [246,183,322,237]],

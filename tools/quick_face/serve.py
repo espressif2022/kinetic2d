@@ -38,7 +38,7 @@ ALLOWED_WEB_FILES = {
     '/face-edit.js': ('face-edit.js', 'application/javascript; charset=utf-8'),
     '/face-worker.js': ('face-worker.js', 'application/javascript; charset=utf-8'),
 }
-ALLOWED_PROJECT_FILES = {'0.png', '1.png', '2.png', '3.png', 'source.png', 'front.ems1'}
+ALLOWED_PROJECT_FILES = {'project.zip', 'project-original.zip', '0.png', '1.png', '2.png', '3.png', 'source.png', 'front.ems1'}
 ALLOWED_MEDIAPIPE_FILES = set(fetch_mediapipe.ALL_EXPECTED.keys())
 
 
@@ -195,6 +195,15 @@ def make_handler(bind_host: str):
                 if not quick_face.VALID_ID.fullmatch(pid) or filename not in ALLOWED_PROJECT_FILES:
                     self._send_error_text(HTTPStatus.NOT_FOUND, 'Not found')
                     return
+                if filename.endswith('.zip'):
+                    try:
+                        data = quick_face.export_project(pid, filename == 'project-original.zip')
+                    except (ValueError, OSError) as exc:
+                        self._send_error_text(HTTPStatus.BAD_REQUEST, str(exc))
+                        return
+                    self._send_bytes(HTTPStatus.OK, 'application/zip', data, extra_headers={
+                        'Content-Disposition': f'attachment; filename="{pid}.zip"'})
+                    return
                 target = quick_face.path_for(pid) / filename
                 if not target.is_file():
                     self._send_error_text(HTTPStatus.NOT_FOUND, 'Not found')
@@ -227,8 +236,13 @@ def make_handler(bind_host: str):
                         img_bytes = base64.b64decode(raw_b64, validate=True)
                     except Exception as exc:
                         raise ValueError('invalid base64 image payload') from exc
-                    img = quick_face.open_rgba_image(io.BytesIO(img_bytes))
-                    result = quick_face.build_face(img, req)
+                    raw_project = req.get('projectZip')
+                    if raw_project:
+                        img, preset, expected = quick_face.read_project(io.BytesIO(img_bytes))
+                        req = {'recipe': preset}
+                    else:
+                        img = quick_face.open_rgba_image(io.BytesIO(img_bytes))
+                    result = quick_face.build_face(img, req, expected=expected if raw_project else None)
                     self._send_json(HTTPStatus.OK, result)
                     return
 

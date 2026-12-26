@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import http.client
 import io
 import json
@@ -12,6 +13,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from PIL import Image, ImageDraw
@@ -172,6 +174,51 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
                 saved = quick_face.publish(hidden['id'])
                 self.assertTrue(saved['saved'])
 
+    def test_static_save_marks_preview_unverified_and_rechecks_on_import(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(quick_face, 'PROJECTS', Path(tmp)):
+            req = {'anchors': self.anchors}
+            with patch.object(quick_face, 'FRAME_BIN', Path(tmp) / 'missing'):
+                draft = quick_face.build_face(self.image, req)
+                self.assertFalse(draft['saved'])
+                saved = quick_face.publish(draft['id'])
+                self.assertTrue(saved['saved'])
+                self.assertEqual(saved['inspection'], 'static')
+                d = quick_face.path_for(draft['id'])
+                self.assertEqual(saved['ems1Sha256'], hashlib.sha256((d / 'front.ems1').read_bytes()).hexdigest())
+                self.assertEqual((d / '0.png').read_bytes(), (d / '1.png').read_bytes())
+
+            if quick_face.FRAME_BIN.is_file():
+                fresh = quick_face.build_face(self.image, req)
+                self.assertEqual(fresh['id'], draft['id'])
+                self.assertEqual(fresh['inspection'], 'native')
+                self.assertTrue(fresh['saved'])
+                self.assertNotEqual((d / '0.png').read_bytes(), (d / '1.png').read_bytes())
+                self.assertEqual(quick_face.load_meta(fresh['id']), fresh)
+                (d / '1.png').write_bytes(b'stale')
+                self.assertEqual(quick_face.publish(fresh['id'])['inspection'], 'native')
+                self.assertEqual((d / '1.png').read_bytes(),
+                                 quick_face.render_ems1_frame(d / 'front.ems1', talk=1.0))
+
+    def test_failed_native_preview_does_not_publish_partial_result(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(quick_face, 'PROJECTS', Path(tmp)):
+            draft = quick_face.build_face(self.image, {'anchors': self.anchors})
+            d = quick_face.path_for(draft['id'])
+            files = ['front.ems1', 'meta.json', '0.png', '1.png', '2.png', '3.png']
+            before = [(d / name).read_bytes() for name in files]
+            with patch.object(quick_face, 'FRAME_BIN', Path(__file__)), \
+                    patch.object(quick_face, 'compile_scene_ems1', return_value=(b'changed', None)), \
+                    patch.object(quick_face, 'render_ems1_frame', side_effect=[b'one', RuntimeError('failed')]):
+                with self.assertRaisesRegex(RuntimeError, 'failed'):
+                    quick_face.publish(draft['id'])
+            self.assertEqual(before, [(d / name).read_bytes() for name in files])
+
+            with patch.object(quick_face, '_atomic_write_bytes', side_effect=OSError('disk full')), \
+                    patch.object(quick_face, 'FRAME_BIN', Path(tmp) / 'missing'), \
+                    patch.object(quick_face, 'compile_scene_ems1', return_value=(b'changed', None)):
+                with self.assertRaisesRegex(OSError, 'disk full'):
+                    quick_face.publish(draft['id'])
+            self.assertEqual(before, [(d / name).read_bytes() for name in files])
+
     def test_small_face_clamps_mouth_open(self):
         with tempfile.TemporaryDirectory() as tmp:
             with patch.object(quick_face, 'PROJECTS', Path(tmp) / 'projects'):
@@ -247,6 +294,29 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
         self.assertGreater(r, 200)
         # Outside neck band above seam (side hair x=145, y=268): must NOT have ghost hair backing!
         self.assertEqual(body_img.getpixel((145, 268))[3], 0)
+
+    def test_recipe_roundtrip(self):
+        sample = ROOT / 'examples/quick-face-bust'
+        cfg = json.loads((sample / 'calibration.json').read_bytes())
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            archive = d / 'lihe.zip'
+            source = sample / 'lihe.png'
+            original = quick_face.compile_portrait_cli(
+                source, d / 'first.ems1', preset=cfg, archive=archive, include_original=True)
+            with zipfile.ZipFile(archive) as z:
+                self.assertIn('front.svg', z.namelist())
+                with Image.open(io.BytesIO(z.read('original.png'))) as full, Image.open(source) as img:
+                    self.assertEqual(full.size, img.size)
+                z.extractall(d / 'editable')
+            blob, _ = quick_face.compile_scene_ems1(d / 'editable/avatar.scene.json', all_views=True)
+            self.assertEqual(blob, (d / 'first.ems1').read_bytes())
+            restored = quick_face.compile_portrait_cli(archive, d / 'again.ems1')
+            self.assertEqual(original['sha256'], restored['sha256'])
+            for bad in [dict(schema='wrong'), dict(breeath=.1), dict(lid={'blend': 0})]:
+                with self.assertRaises(ValueError):
+                    quick_face.compile_portrait_cli(source, d / 'bad.ems1', preset={**cfg, **bad})
+            self.assertFalse((d / 'bad.ems1').exists())
 
     def test_cli_compile_and_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -401,6 +471,17 @@ class QuickFaceServerSecurityTest(unittest.TestCase):
                     self.assertEqual(r.status, 200)
                     ems1_bytes = r.read()
                     self.assertTrue(ems1_bytes.startswith(b'EMS1'))
+                    conn.request('GET', f"/quick-files/{proj['id']}/project.zip")
+                    exported = conn.getresponse().read()
+                    with zipfile.ZipFile(io.BytesIO(exported)) as archive:
+                        self.assertNotIn('original.png', archive.namelist())
+                        self.assertEqual(archive.read('front.ems1'), ems1_bytes)
+                    req = {'image': base64.b64encode(exported).decode(), 'projectZip': True}
+                    conn.request('POST', '/quick/import', body=json.dumps(req).encode(),
+                                 headers={'Content-Type': 'application/json'})
+                    restored = conn.getresponse()
+                    self.assertEqual(restored.status, 200)
+                    self.assertEqual(json.loads(restored.read())['ems1Sha256'], proj['ems1Sha256'])
 
                     if quick_face.FRAME_BIN.is_file():
                         # Test persistent live worker path (`dt` set) + single-frame path

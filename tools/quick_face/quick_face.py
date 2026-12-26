@@ -31,6 +31,7 @@ import sys
 import tempfile
 import threading
 import wave
+import zipfile
 from xml.etree import ElementTree as ET
 
 import numpy as np
@@ -44,9 +45,10 @@ for p in (str(HERE), str(TOOLS)):
         sys.path.insert(0, p)
 
 from compile_scene import compile_scene_ems1
+import recipe
 from portrait_art import add_drawables, limit_portrait_mouth, portrait_mouth_gain, skin_patch
 
-VERSION = 7
+VERSION = 8
 STAGE_SIZE = 480
 MAX_IMAGE_DIM = 4096
 MAX_IMAGE_PIXELS = 16_777_216
@@ -474,6 +476,7 @@ def _patches_per_eye(
     strokes: list | None = None,
     retouch: dict | None = None,
     smile: bool = False,
+    lid=None,
 ) -> tuple[Image.Image, list[Image.Image], list[list[int]]]:
     """Synthesize combined + per-eye 480x480 RGBA blink overlays and eye boxes.
 
@@ -510,7 +513,7 @@ def _patches_per_eye(
     any_opaque = False
     for idx, box in enumerate(eye_boxes):
         x0, y0, x1, y1 = box
-        patch = skin_patch(image, (x0, y0, x1, y1), eye=True, smile=smile)
+        patch = skin_patch(image, (x0, y0, x1, y1), eye=True, smile=smile, lid=lid)
         if not smile:
             patch = refined_patch(patch, retouch, str(idx))
         arr = np.asarray(patch).copy()
@@ -566,6 +569,7 @@ def portrait_layers(
     eye_span: float,
     *,
     retouch: dict | None = None,
+    lid=None,
 ) -> tuple[Image.Image, Image.Image, Image.Image, list[int]]:
     """Split a 480x480 portrait into ``(body, head, mouth_rest, mouth_box)``.
 
@@ -635,7 +639,7 @@ def portrait_layers(
     mouth_rest_arr = np.zeros_like(arr)
     mouth_rest_arr[by0:by1 + 1, bx0:bx1 + 1] = head_arr[by0:by1 + 1, bx0:bx1 + 1]
 
-    cavity_patch = skin_patch(rgba, (bx0, by0, bx1, by1), eye=False)
+    cavity_patch = skin_patch(rgba, (bx0, by0, bx1, by1), eye=False, lid=lid)
     cavity_patch = refined_patch(cavity_patch, retouch, 'mouth')
     head_img = Image.fromarray(head_arr, 'RGBA')
     head_img.alpha_composite(cavity_patch, dest=(bx0, by0))
@@ -909,6 +913,7 @@ def _write_scene_bundle(
     mouth_rest_img: Image.Image,
     blink_eyes: list[Image.Image],
     happy_blink_eyes: list[Image.Image],
+    cfg: dict,
 ) -> bytes:
     lx, ly = points[0]
     rx, ry = points[1]
@@ -1031,6 +1036,7 @@ def _write_scene_bundle(
     }
     limit_portrait_mouth(scene, portrait_mouth_gain(eye_span))
 
+    recipe.apply_motion(scene, cfg)
     scene_path = dest / 'avatar.scene.json'
     scene_path.write_text(json.dumps(scene, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     ems1_bytes, _ = compile_scene_ems1(scene_path, all_views=True)
@@ -1186,7 +1192,7 @@ def render_ems1_frame(
     return _rgb565_to_png(res.stdout)
 
 
-def _render_inspection_frames(ems1_path: Path, out_dir: Path, fallback_imgs: tuple[Image.Image, ...]) -> None:
+def _render_inspection_frames(ems1_path: Path, out_dir: Path, fallback_imgs: tuple[Image.Image, ...] | None) -> str:
     """Write ``0.png`` (rest), ``1.png`` (talk), ``2.png`` (blink), ``3.png`` (blink+talk)."""
     if FRAME_BIN.is_file():
         specs = [
@@ -1197,8 +1203,11 @@ def _render_inspection_frames(ems1_path: Path, out_dir: Path, fallback_imgs: tup
         ]
         for idx, (clip, ms, talk) in enumerate(specs):
             (out_dir / f'{idx}.png').write_bytes(render_ems1_frame(ems1_path, clip=clip, ms=ms, talk=talk))
+        return 'native'
     else:
         # Pure-Python fallback when rig_frame hasn't been compiled yet.
+        if fallback_imgs is None:
+            raise RuntimeError('Native frame renderer disappeared during save')
         base, blink_layer = fallback_imgs
         for idx in range(4):
             frame = Image.new('RGBA', (STAGE_SIZE, STAGE_SIZE), (236, 234, 228, 255))
@@ -1206,6 +1215,7 @@ def _render_inspection_frames(ems1_path: Path, out_dir: Path, fallback_imgs: tup
             if idx in (2, 3):
                 frame.alpha_composite(blink_layer)
             frame.convert('RGB').save(out_dir / f'{idx}.png', format='PNG')
+        return 'static'
 
 
 # ---------------------------------------------------------------------------
@@ -1224,10 +1234,32 @@ def _project_uid(image_bytes: bytes, spec: dict) -> str:
     h.update(image_bytes)
     canonical = {
         k: spec.get(k)
-        for k in ('anchors', 'boxes', 'protect', 'strokes', 'retouch')
+        for k in ('anchors', 'boxes', 'protect', 'strokes', 'retouch', 'settings', 'originalSha256', 'name')
     }
     h.update(json.dumps(canonical, sort_keys=True, separators=(',', ':')).encode())
     return h.hexdigest()[:12]
+
+
+def _replace_preview(target: Path, staged: Path, meta: dict) -> None:
+    """Install already-rendered frames and their matching EMS1, then publish metadata."""
+    _LIVE_POOL.invalidate(target / 'front.ems1')
+    replaced = []
+    try:
+        for filename in ('front.ems1', '0.png', '1.png', '2.png', '3.png'):
+            dest = target / filename
+            old = staged / (filename + '.old')
+            if dest.is_file():
+                shutil.copy2(dest, old)
+            (staged / filename).replace(dest)
+            replaced.append((old, dest))
+        _atomic_write_bytes(target / 'meta.json', (json.dumps(meta, ensure_ascii=False, indent=2) + '\n').encode())
+    except Exception:
+        for old, dest in reversed(replaced):
+            if old.is_file():
+                old.replace(dest)
+            else:
+                dest.unlink(missing_ok=True)
+        raise
 
 
 def _write_project(
@@ -1241,19 +1273,24 @@ def _write_project(
     strokes: list | None = None,
     retouch: dict | None = None,
     saved: bool = False,
+    cfg=None, original=None, workspace=None, expected=None,
 ) -> dict:
+    workspace = PROJECTS if workspace is None else workspace
+    cfg = recipe.settings(cfg or {})
+    lid = cfg['lid']
+    name = (name or 'avatar').strip()[:48] or 'avatar'
     clean_anchors = validate_anchors(anchors)
     clean_protect = _validate_protect(protect)
     eye_span = math.hypot(clean_anchors[1][0] - clean_anchors[0][0], clean_anchors[1][1] - clean_anchors[0][1])
 
     blink_img, blink_eyes, eye_boxes = _patches_per_eye(
-        stage_img, clean_anchors, boxes=boxes, protect=clean_protect, strokes=strokes, retouch=retouch, smile=False
+        stage_img, clean_anchors, boxes=boxes, protect=clean_protect, strokes=strokes, retouch=retouch, smile=False, lid=lid
     )
     _, happy_blink_eyes, _ = _patches_per_eye(
-        stage_img, clean_anchors, boxes=eye_boxes, protect=clean_protect, strokes=strokes, retouch=None, smile=True
+        stage_img, clean_anchors, boxes=eye_boxes, protect=clean_protect, strokes=strokes, retouch=None, smile=True, lid=lid
     )
     body_img, head_img, mouth_rest_img, mouth_box = portrait_layers(
-        stage_img, clean_anchors[2], eye_span, retouch=retouch
+        stage_img, clean_anchors[2], eye_span, retouch=retouch, lid=lid
     )
 
     png_buf = io.BytesIO()
@@ -1261,6 +1298,9 @@ def _write_project(
     src_bytes = png_buf.getvalue()
 
     spec = {
+        'settings': cfg,
+        'name': name,
+        'originalSha256': hashlib.sha256(original).hexdigest() if original else None,
         'anchors': clean_anchors,
         'boxes': eye_boxes,
         'protect': clean_protect,
@@ -1268,24 +1308,43 @@ def _write_project(
         'retouch': retouch or {},
     }
     pid = _project_uid(src_bytes, spec)
-    target = PROJECTS / pid
+    target = workspace / pid
 
     with _WRITE_LOCK:
-        PROJECTS.mkdir(parents=True, exist_ok=True)
-        stage_dir = Path(tempfile.mkdtemp(prefix=f'.tmp_{pid}_', dir=PROJECTS))
+        workspace.mkdir(parents=True, exist_ok=True)
+        stage_dir = Path(tempfile.mkdtemp(prefix=f'.tmp_{pid}_', dir=workspace))
         try:
+            if original:
+                (stage_dir / 'original.png').write_bytes(original)
             (stage_dir / 'source.png').write_bytes(src_bytes)
             ems1_bytes = _write_scene_bundle(
                 stage_dir, stage_img, clean_anchors, name,
-                body_img, head_img, mouth_rest_img, blink_eyes, happy_blink_eyes,
+                body_img, head_img, mouth_rest_img, blink_eyes, happy_blink_eyes, cfg,
             )
             ems1_path = stage_dir / 'front.ems1'
-            _render_inspection_frames(ems1_path, stage_dir, (stage_img, blink_img))
+            inspection = _render_inspection_frames(ems1_path, stage_dir, (stage_img, blink_img))
+            digest = hashlib.sha256(ems1_bytes).hexdigest()
+            if expected and expected != digest:
+                raise ValueError('Recipe does not reproduce EMS1. Check compiler version or rebuild avatar.scene.json.')
+            # Preserve edited source projects if a new compiler or calibration changes the bundle.
+            if target.exists() and (target / 'front.ems1').read_bytes() != ems1_bytes:
+                pid = hashlib.sha256((pid + digest).encode()).hexdigest()[:12]
+                target = workspace / pid
+            if target.exists():
+                existing = json.loads((target / 'meta.json').read_bytes())
+                if (target / 'front.ems1').read_bytes() != ems1_bytes:
+                    raise ValueError(f'conflicting project: {pid}')
+                existing.update(saved=bool(saved or existing.get('saved')), inspection=inspection,
+                                ems1Sha256=digest, ems1Bytes=len(ems1_bytes))
+                _replace_preview(target, stage_dir, existing)
+                return existing
 
             meta = {
                 'id': pid,
                 'version': VERSION,
-                'name': (name or 'avatar').strip()[:48] or 'avatar',
+                'settings': cfg,
+                'originalSha256': spec['originalSha256'],
+                'name': name,
                 'method': method,
                 'bust': is_bust_portrait(stage_img),
                 'saved': bool(saved),
@@ -1297,33 +1356,25 @@ def _write_project(
                 'retouch': spec['retouch'],
                 'clips': list(PUBLIC_CLIPS),
                 'ems1Bytes': len(ems1_bytes),
+                'ems1Sha256': digest,
+                'inspection': inspection,
             }
             (stage_dir / 'meta.json').write_text(json.dumps(meta, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
-            if target.exists():
-                # Keep existing project if concurrently written; update name/saved if needed.
-                shutil.rmtree(stage_dir, ignore_errors=True)
-                existing_meta = json.loads((target / 'meta.json').read_text(encoding='utf-8'))
-                if saved and not existing_meta.get('saved'):
-                    existing_meta['saved'] = True
-                    (target / 'meta.json').write_text(
-                        json.dumps(existing_meta, ensure_ascii=False, indent=2) + '\n', encoding='utf-8'
-                    )
-                return existing_meta
-            try:
-                stage_dir.rename(target)
-            except OSError:
-                # Concurrent writer won the race.
-                shutil.rmtree(stage_dir, ignore_errors=True)
-                return json.loads((target / 'meta.json').read_text(encoding='utf-8'))
+            stage_dir.rename(target)
             return meta
-        except Exception:
+        finally:
             shutil.rmtree(stage_dir, ignore_errors=True)
-            raise
 
 
-def build_face(image: Image.Image, req: dict) -> dict:
+def build_face(image: Image.Image, req: dict, *, workspace=None, expected=None) -> dict:
     """Import an RGBA/RGB portrait image into a compiled EMS1 project."""
+    preset = req.get('recipe', {})
+    cfg = recipe.settings(preset)
+    if preset:
+        if not preset.get('anchors'):
+            raise ValueError('Expected anchors in calibration recipe')
+        req = {**req, **preset, 'method': '手动校准配方'}
     stage = fit_stage(image)
     anchors = req.get('anchors')
     method = str(req.get('method') or '自动眼嘴定位')
@@ -1346,9 +1397,12 @@ def build_face(image: Image.Image, req: dict) -> dict:
         anchors = refine_lip(stage, anchors, tight=False)
     elif '手动' not in method and '三点' not in method:
         anchors = refine_lip(stage, anchors, tight=True)
+    original = io.BytesIO()
+    image.save(original, format='PNG')
     return _write_project(
         stage,
         anchors,
+        original=original.getvalue(), cfg=cfg, workspace=workspace, expected=expected,
         name=req.get('name') or 'avatar',
         method=method,
         boxes=req.get('boxes'),
@@ -1439,31 +1493,39 @@ def revise_eye(req: dict) -> dict:
         protect=protect,
         strokes=strokes,
         retouch=retouch,
+        cfg=meta.get('settings'),
+        original=(src_path.parent / 'original.png').read_bytes()
+                 if (src_path.parent / 'original.png').exists() else None,
         saved=False,
     )
 
 
 def publish(project_id: str) -> dict:
-    """Recompile from source scene JSON, verify EMS1 integrity, and mark saved atomically."""
+    """Save a recompiled project. Static previews carry no native verification."""
     d = path_for(project_id)
-    meta = load_meta(project_id)
-    scene_path = d / 'avatar.scene.json'
-    ems1_bytes, _ = compile_scene_ems1(scene_path, all_views=True)
-    ems1_path = d / 'front.ems1'
-    with _WRITE_LOCK:
-        _atomic_write_bytes(ems1_path, ems1_bytes)
-        _LIVE_POOL.invalidate(ems1_path)
-        if FRAME_BIN.is_file():
-            # Smoke-render idle + talking frame from the newly compiled bundle.
-            render_ems1_frame(ems1_path, clip='idle', ms=0, talk=0.0)
+    with _WRITE_LOCK, tempfile.TemporaryDirectory(dir=PROJECTS) as tmp:
+        meta = load_meta(project_id)
+        ems1_bytes, _ = compile_scene_ems1(d / 'avatar.scene.json', all_views=True)
+        staged = Path(tmp)
+        ems1_path = staged / 'front.ems1'
+        ems1_path.write_bytes(ems1_bytes)
+        fallback = None
+        if not FRAME_BIN.is_file():
+            with Image.open(d / 'source.png') as loaded:
+                stage = loaded.convert('RGBA')
+            blink, _, _ = _patches_per_eye(
+                stage, meta['anchors'], boxes=meta['boxes'], protect=meta.get('protect'),
+                strokes=meta.get('strokes'), retouch=meta.get('retouch'),
+                lid=meta.get('settings', {}).get('lid'),
+            )
+            fallback = (stage, blink)
+        inspection = _render_inspection_frames(ems1_path, staged, fallback)
+        if inspection == 'native':
             render_ems1_frame(ems1_path, clip='speak', ms=120, talk=0.8)
-        meta['saved'] = True
-        meta['ems1Bytes'] = len(ems1_bytes)
-        _atomic_write_bytes(
-            d / 'meta.json',
-            (json.dumps(meta, ensure_ascii=False, indent=2) + '\n').encode('utf-8'),
-        )
-    return meta
+        meta.update(saved=True, ems1Bytes=len(ems1_bytes),
+                    ems1Sha256=hashlib.sha256(ems1_bytes).hexdigest(), inspection=inspection)
+        _replace_preview(d, staged, meta)
+        return meta
 
 
 def render_pose(req: dict) -> bytes:
@@ -1489,55 +1551,98 @@ def render_pose(req: dict) -> bytes:
 # Headless CLI: image -> standalone .ems1 (+ optional portrait signoff gate)
 # ---------------------------------------------------------------------------
 
-def compile_portrait_cli(
-    image_path: Path,
-    out_ems1: Path,
-    *,
-    anchors: list[list[float]] | None = None,
-    name: str | None = None,
-    run_gate: bool = False,
-) -> dict:
-    stage = fit_stage(open_rgba_image(image_path))
-    auto_detected = anchors is None
-    if auto_detected:
-        anchors = large_eye_pair(stage)
-        if anchors is None:
-            raise RuntimeError(
-                'Automatic eye detection failed on this portrait. '
-                'Pass --anchors lx,ly,rx,ry,mx,my (in 480x480 stage coordinates) '
-                'or use the Web UI (python3 tools/quick_face/serve.py).'
-            )
-    anchors = validate_anchors(anchors)
-    if auto_detected:
-        anchors = refine_lip(stage, anchors, tight=False)
-    eye_span = math.hypot(anchors[1][0] - anchors[0][0], anchors[1][1] - anchors[0][1])
+def project_archive(directory, *, include_original=False):
+    """Archive only generated project files, never follow a user-supplied path."""
+    meta = json.loads((directory / 'meta.json').read_bytes())
+    digest = hashlib.sha256((directory / 'front.ems1').read_bytes()).hexdigest()
+    if meta.get('ems1Sha256', digest) != digest:
+        raise ValueError('Stale EMS1: save the project before exporting')
+    preset = {**meta.get('settings', recipe.settings({})),
+              **{k: meta[k] for k in recipe.FIELDS if k in meta}}
+    files = ['front.svg', 'avatar.scene.json', 'meta.json', 'front.ems1', 'source.png']
+    files += [f'{i}.png' for i in range(4)]
+    if include_original and (directory / 'original.png').is_file():
+        files.append('original.png')
+    for node in ET.parse(directory / 'front.svg').iter():
+        if node.tag.split('}')[-1] == 'image':
+            tile = next((v for k, v in node.attrib.items() if k.split('}')[-1] == 'href'), '')
+            if not tile.endswith('.png') or tile == 'original.png':
+                raise ValueError(f'Invalid project texture: {tile}')
+            files.append(tile)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('recipe.json', json.dumps(preset, indent=2, ensure_ascii=False))
+        for name in sorted(set(files)):
+            path = directory / name
+            if not re.fullmatch(r'[a-zA-Z0-9_.-]+', name) or path.is_symlink() or not path.is_file():
+                raise ValueError(f'Invalid project dependency: {name}')
+            archive.write(path, name)
+    return buf.getvalue()
 
+
+def export_project(pid, include_original=False):
+    with _WRITE_LOCK:
+        return project_archive(path_for(pid), include_original=include_original)
+
+
+def read_project(source):
+    """Consume only calibration and pixels. Never extract paths or run embedded scene code."""
+    try:
+        with zipfile.ZipFile(source) as archive:
+            def read(name, limit):
+                info = archive.getinfo(name)
+                if info.file_size > limit or archive.namelist().count(name) != 1:
+                    raise ValueError(f'Invalid size or duplicate {name}')
+                return archive.read(info)
+            preset = json.loads(read('recipe.json', 8 << 20))
+            recipe.settings(preset)
+            name = 'original.png' if 'original.png' in archive.namelist() else 'source.png'
+            image = open_rgba_image(io.BytesIO(read(name, 64 << 20)))
+            meta = json.loads(read('meta.json', 8 << 20))
+            expected = meta.get('ems1Sha256')
+            if not isinstance(expected, str) or not re.fullmatch('[a-f0-9]{64}', expected):
+                raise ValueError('Missing reference EMS1 digest')
+            return image, preset, expected
+    except (KeyError, zipfile.BadZipFile) as exc:
+        raise ValueError('Invalid Quick Face project ZIP') from exc
+
+
+def compile_portrait_cli(image_path: Path, out_ems1: Path, *, anchors=None, name=None,
+                         run_gate=False, preset=None, archive=None, include_original=False) -> dict:
+    expected = None
+    if image_path.resolve() in {out_ems1.resolve(), archive.resolve() if archive else None}:
+        raise ValueError('Output would overwrite the source')
+    if archive and archive.resolve() == out_ems1.resolve():
+        raise ValueError('Choose separate ZIP and EMS1 paths')
     with tempfile.TemporaryDirectory(prefix='kinetic2d_qf_') as tmp:
         work = Path(tmp)
-        _, blink_eyes, eye_boxes = _patches_per_eye(stage, anchors, smile=False)
-        _, happy_blink_eyes, _ = _patches_per_eye(stage, anchors, boxes=eye_boxes, smile=True)
-        body_img, head_img, mouth_rest_img, _ = portrait_layers(stage, anchors[2], eye_span)
-        ems1_bytes = _write_scene_bundle(
-            work, stage, anchors, name or image_path.stem,
-            body_img, head_img, mouth_rest_img, blink_eyes, happy_blink_eyes,
-        )
-
-    out_ems1.parent.mkdir(parents=True, exist_ok=True)
-    out_ems1.write_bytes(ems1_bytes)
-    result = {
-        'name': name or image_path.stem,
-        'output': str(out_ems1),
-        'bytes': len(ems1_bytes),
-        'anchors': anchors,
-        'clips': list(PUBLIC_CLIPS),
-    }
-    if run_gate:
-        from avatar_ems1_gate import run_ems1_gate
-        gate = run_ems1_gate(out_ems1, mode='portrait')
-        result['gate'] = gate
-        if not gate.get('ok'):
-            raise RuntimeError(f'portrait gate failed: {gate}')
-    return result
+        if image_path.suffix.lower() == '.zip':
+            if preset is not None or anchors is not None:
+                raise ValueError('A ZIP already includes its recipe')
+            image, preset, expected = read_project(image_path)
+        else:
+            image = open_rgba_image(image_path)
+        meta = build_face(image, dict(
+            name=name or image_path.stem, anchors=anchors, recipe=preset or {},
+            method='手动三点定位' if anchors else '自动眼嘴定位'), workspace=work, expected=expected)
+        if meta.get('needsAnchors'):
+            raise RuntimeError('Automatic eye detection failed. Pass --anchors lx,ly,rx,ry,mx,my.')
+        directory = work / meta['id']
+        model = directory / 'front.ems1'
+        result = dict(name=meta['name'], output=str(out_ems1), bytes=meta['ems1Bytes'],
+                      anchors=meta['anchors'], clips=meta['clips'], sha256=meta['ems1Sha256'])
+        if run_gate:
+            from avatar_ems1_gate import run_ems1_gate
+            gate = run_ems1_gate(model, mode='portrait')
+            if not gate['ok']:
+                raise RuntimeError(f'portrait gate failed: {gate}')
+            gate['file'] = str(out_ems1)
+            result['gate'] = gate
+        from release_io import atomic_write
+        if archive:
+            atomic_write(archive, project_archive(directory, include_original=include_original))
+        atomic_write(out_ems1, model.read_bytes())
+        return result
 
 
 def _parse_anchors_arg(raw: str) -> list[list[float]]:
@@ -1549,16 +1654,25 @@ def _parse_anchors_arg(raw: str) -> list[list[float]]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('image', type=Path, help='Front portrait image (PNG/JPEG/WebP)')
+    parser.add_argument('image', type=Path, help='Front portrait image (PNG/JPEG/WebP) or Quick Face ZIP')
     parser.add_argument('-o', '--output', type=Path, required=True, help='Output .ems1 path')
+    parser.add_argument('--recipe', type=Path)
+    parser.add_argument('--project-zip', type=Path)
+    parser.add_argument('--include-original', action='store_true')
     parser.add_argument('--anchors', type=_parse_anchors_arg, default=None,
                         help='Optional 480x480 anchors: lx,ly,rx,ry,mx,my')
     parser.add_argument('--name', default=None, help='Display name metadata')
     parser.add_argument('--gate', action='store_true', help='Verify output with avatar_ems1_gate --mode portrait')
     args = parser.parse_args(argv)
 
+    if args.recipe and args.anchors:
+        parser.error('Choose either --recipe or --anchors')
+    if args.include_original and not args.project_zip:
+        parser.error('--include-original requires --project-zip')
     info = compile_portrait_cli(
-        args.image, args.output, anchors=args.anchors, name=args.name, run_gate=args.gate
+        preset=json.loads(args.recipe.read_bytes()) if args.recipe else None,
+        archive=args.project_zip, include_original=args.include_original,
+        image_path=args.image, out_ems1=args.output, anchors=args.anchors, name=args.name, run_gate=args.gate
     )
     print(json.dumps(info, ensure_ascii=False, indent=2))
     return 0
