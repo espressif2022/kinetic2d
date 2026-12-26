@@ -114,3 +114,18 @@ jobs:
           build/stage-check/stage_vmd_test build/stage-check/xingge.rig2 \
             projects/tianyi_vmd/main build/stage-check/concert.rig2 \
             --expect-mouth --expect-blink --hand-atlas build/stage-check/palms.bin
+
+      - name: Exercise k2d handoffs and render the same stage frame at two densities
+        run: |
+          python3 -m unittest discover -s tests -p 'test_k2d.py' -v
+          for profile in body1 body2; do
+            python3 tools/k2d.py preview examples/rig2/ningxiaoyou/concert.json \
+              --hands examples/rig2/ningxiaoyou/palms.json --profile "$profile" --ms 1200 \
+              --out "build/stage-review/$profile.png" --json > "build/$profile.json"
+            mv "build/$profile.json" build/stage-review/
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage-review
+          path: build/stage-review/
+          if-no-files-found: error

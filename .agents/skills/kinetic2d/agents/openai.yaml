@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kinetic2D"
+  short_description: "识别角色素材、可编辑工程和运行包，选择适合的播放器与制作路线"
+  default_prompt: "使用 $kinetic2d 检查这些角色素材，列出可用工程、候选目标和缺项。"

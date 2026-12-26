@@ -1,0 +1,4 @@
+interface:
+  display_name: "Kinetic2D RIG2 Stage"
+  short_description: "编译舞台图集、手型和双角色演出，比较纹理密度与资源预算"
+  default_prompt: "使用 $kinetic2d-rig2-stage 复编舞台工程并对比两种纹理密度的同镜头实帧。"

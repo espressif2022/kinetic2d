@@ -166,6 +166,8 @@ Try this in a client that discovers repository skills.
 
 > Use $kinetic2d-quick-face to make an EMS1 portrait from this image. Show the idle, blink, quiet and open-mouth frames. Check the bangs and mouth line before any device update.
 
+Start with the [CLI guide](docs/cli.md) and [routing skill](.agents/skills/kinetic2d/SKILL.md) to identify assets and rebuild projects. The [RIG2 stage skill](.agents/skills/kinetic2d-rig2-stage/SKILL.md) covers role switching, hands, texture density comparisons and [device measurements](docs/stage-hardware-review.md).
+
 [Quick Face skill](.agents/skills/kinetic2d-quick-face/SKILL.md) covers calibration, review and registration. [Motion Rig skill](.agents/skills/kinetic2d-motion-rig/SKILL.md) covers layered SVG scenes and multi-view tests.
 
 ## Runtime and licensing

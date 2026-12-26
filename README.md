@@ -145,6 +145,8 @@ build/stage-check/stage_vmd_test projects/tianyi_stage/wardrobe/tianyi_live.ems1
 
 > 使用 $kinetic2d-quick-face，把这张头像做成 EMS1。先给我看待机、闭眼、轻声和张嘴实帧，检查原嘴线和刘海。先不写入设备。
 
+- [统一命令行](docs/cli.md) 和 [入口 Skill](.agents/skills/kinetic2d/SKILL.md) 用于识别素材、回导工程、预览和发布预检。
+- [RIG2 舞台 Skill](.agents/skills/kinetic2d-rig2-stage/SKILL.md) 用于双角色、手型、同镜头密度对照和[板端验收](docs/stage-hardware-review.md)。
 - [Quick Face Skill](.agents/skills/kinetic2d-quick-face/SKILL.md) 包含五官校准、视觉复检、模型验收与项目注册步骤。
 - [Motion Rig Skill](.agents/skills/kinetic2d-motion-rig/SKILL.md) 用于已有分层 SVG 和场景工程的编译、动作修改与多视角验证。
 
