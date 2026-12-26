@@ -88,6 +88,23 @@ def scene_files(path):
     return sorted(map(float, views)), sorted(refs | {path.name})
 
 
+def view_table(data):
+    count, start, strings, length = struct.unpack_from('<4I', data, 20)
+    if not count or start + count*16 > len(data) or strings + length > len(data):
+        raise ValueError('Invalid EMS1 view table')
+    by_skin = {}
+    for i in range(count):
+        angle, off, size, skin = struct.unpack_from('<fIII', data, start + 16*i)
+        if not math.isfinite(angle) or off + size > len(data) or skin >= length:
+            raise ValueError(f'Invalid EMS1 view record {i}')
+        end = data.find(b'\0', strings + skin, strings + length)
+        if end < 0:
+            raise ValueError(f'Unterminated skin in view record {i}')
+        name = data[strings + skin:end].decode('utf-8')
+        by_skin.setdefault(name, []).append(angle)
+    return by_skin
+
+
 def inspect(path, r):
     kind = classify(path)
     route = ROUTES[kind]
@@ -111,20 +128,8 @@ def inspect(path, r):
     if kind == 'ems1':
         data = path.read_bytes()
         check_header(data, path.name)
-        count, start, strings, length = struct.unpack_from('<4I', data, 20)
-        if not count or start + count*16 > len(data) or strings + length > len(data):
-            raise ValueError('Invalid EMS1 view table')
-        by_skin = {}
-        for i in range(count):
-            angle, off, size, skin = struct.unpack_from('<fIII', data, start + 16*i)
-            if not math.isfinite(angle) or off + size > len(data) or skin >= length:
-                raise ValueError(f'Invalid EMS1 view record {i}')
-            end = data.find(b'\0', strings + skin, strings + length)
-            if end < 0:
-                raise ValueError(f'Unterminated skin in view record {i}')
-            name = data[strings + skin:end].decode('utf-8')
-            by_skin.setdefault(name, []).append(angle)
-        r.update(views=count, angles_by_skin=by_skin)
+        by_skin = view_table(data)
+        r.update(views=sum(map(len, by_skin.values())), angles_by_skin=by_skin)
         r['checks'].append('ems1_header_crc')
     elif kind == 'rig2':
         r['budget']['role'] = rig.stage.rig_info(path.read_bytes(), path)
@@ -267,9 +272,15 @@ def run_ems(path, kind, args, work, r):
         raise ValueError(probe['errors'])
     r.update(skins=probe['skins'], views=probe['views'])
     r['checks'].append('native_' + mode)
-    if target in SHOWCASES:
+    if target in SHOWCASES and args.command != 'register':
         r['skipped'].append('catalog_and_partition: use register --dry-run')
     if args.command == 'preview':
+        angles = r.get('angles_by_skin') or view_table(data)
+        r['angles_by_skin'] = angles
+        if not any(abs(math.remainder(a - args.angle, 360)) < 1e-4
+                   for values in angles.values() for a in values):
+            r['diagnostics'].append(f'No exact view at {args.angle:g} degrees. '
+                                    'The player uses the nearest available angle.')
         return ems_preview(model, args.ms, args.angle, args.clip)
     if args.command in ('export', 'import'):
         if kind in ('scene', 'motion_project'):

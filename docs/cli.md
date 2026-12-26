@@ -46,7 +46,7 @@ python3 tools/k2d.py build build/tide --out build/tide.ems1
 python3 tools/k2d.py preview build/tide --angle 90 --clip 0 --ms 300 --out build/right.png
 ```
 
-工程包含 scene、引用的 SVG、贴图和外部动作、运行包及一帧参考图。EMS1 预览按播放器的角度选择规则渲染，核对实际视角请查看 inspect 的角度表。
+工程包含 scene、引用的 SVG、贴图和外部动作、运行包及一帧参考图。EMS1 预览按播放器的角度选择规则渲染。缺少指定视角时会提示使用了最近视角，核对实际视角请查看 angles_by_skin。
 
 ## RIG2 舞台
 

@@ -72,7 +72,8 @@ class K2dCli(unittest.TestCase):
         before = CATALOG.read_bytes()
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "preview.png"
-            data = self.payload(self.invoke("preview", PORTRAIT, "--out", str(output)), True)
+            data = self.payload(self.invoke("preview", PORTRAIT, "--angle", "90", "--out", str(output)), True)
+            self.assertIn("nearest", str(data["diagnostics"]))
             self.assertTrue(output.is_file())
             self.assertEqual(output.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
             self.assertTrue(data["outputs"])
