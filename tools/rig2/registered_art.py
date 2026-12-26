@@ -1,11 +1,13 @@
 """Host & S31 RIG2/RIG1 compiler for canonical 2.5D character models and sprite sheets."""
 import argparse
+from difflib import get_close_matches
 from functools import lru_cache
 import io
 import json
 import math
 from pathlib import Path
 import struct
+import warnings
 import zlib
 
 import cv2
@@ -736,11 +738,50 @@ def _align_expression_to_head(expr_part, expr_spec, head_part, head_spec):
     return e_im, np.asarray(h_piv, dtype=float) - np.asarray(e_piv, dtype=float)
 
 
+# Existing manifests omit schema. Explicit versions must match even in legacy mode.
+MANIFEST_SCHEMA = 'rig2.registered_art/1'
+_MANIFEST_FLAGS = {'hair_locks', 'neck_mesh', 'fold_elbows', 'align_turns',
+                   'perspective_guard', 'waist_split'}
+_RIG2_OPTIONS = _MANIFEST_FLAGS | {'face_palette', 'face_layers', 'expressions',
+                                   'head_density', 'body_density', 'wing_pair'}
+_MANIFEST_FIELDS = _RIG2_OPTIONS | {'schema', 'id', 'name', 'profile', 'directions',
+                                     'views', 'parts', 'defaults'}
+
+
+def validate_manifest(data):
+    """Check the sheet manifest's top-level contract before reading textures."""
+    if not isinstance(data, dict):
+        raise ValueError('$: expected a registered art manifest object')
+    if data.get('schema', MANIFEST_SCHEMA) != MANIFEST_SCHEMA:
+        raise ValueError(f"$.schema: expected {MANIFEST_SCHEMA}, got {data['schema']!r}")
+    for key in sorted(data.keys() - _MANIFEST_FIELDS):
+        match = get_close_matches(key, _MANIFEST_FIELDS, n=1)
+        hint = f', did you mean {match[0]!r}?' if match else ''
+        raise ValueError(f'$.{key}: unknown field{hint}')
+    for key in ('profile', 'views', 'parts', 'defaults', 'face_palette', 'face_layers',
+                'expressions', 'wing_pair'):
+        if key in ('profile', 'views', 'parts') or key in data:
+            if not isinstance(data.get(key), dict):
+                raise ValueError(f'$.{key}: expected an object')
+    directions = data.get('directions')
+    if not isinstance(directions, list) or len(directions) != 16:
+        raise ValueError('$.directions: expected 16 direction references')
+    for index, key in enumerate(directions):
+        if not isinstance(key, str) or key not in data['views']:
+            raise ValueError(f'$.directions[{index}]: unknown view {key!r}')
+    for key in sorted(_MANIFEST_FLAGS & data.keys()):
+        if not isinstance(data[key], bool):
+            raise ValueError(f'$.{key}: expected a boolean')
+    for key in ('head_density', 'body_density'):
+        density = data.get(key, 1)
+        if type(density) is not int or density not in (1, 2):
+            raise ValueError(f'$.{key}: expected 1 or 2')
+
+
 def compile_sheet(path, fmt='rig2', *, strict=True):
     """Absolute sheet coordinates. RGB uses blue key, RGBA uses straight alpha."""
     data = json.loads(path.read_text())
-    if len(data['directions']) != 16:
-        raise ValueError('Manifest requires 16 direction references')
+    validate_manifest(data)
 
     @lru_cache(None)
     def load(name):
@@ -758,6 +799,12 @@ def compile_sheet(path, fmt='rig2', *, strict=True):
         return sprite(load(spec['sheet']), spec)
 
     if fmt == 'rig1':
+        omitted = _RIG2_OPTIONS & data.keys()
+        for spec in data['parts'].values():
+            omitted.update({'rest_sheet', 'smile_sheet', 'face_regions'} & spec.keys())
+        if omitted:
+            warnings.warn('RIG1 ignores RIG2 settings: ' + ', '.join(sorted(omitted)),
+                          stacklevel=2)
         stream = io.BytesIO()
         write_profile(stream, data['profile'])
         for key in data['directions']:
@@ -787,8 +834,6 @@ def compile_sheet(path, fmt='rig2', *, strict=True):
     if 'face_layers' in data:
         face_layers = {key: part(ref)[0] for key, ref in data['face_layers'].items()}
     density = data.get('head_density', 1)
-    if type(density) is not int or density not in (1, 2):
-        raise ValueError('head_density must be 1 or 2')
 
     @lru_cache(None)
     def head_art(ref):
@@ -799,8 +844,6 @@ def compile_sheet(path, fmt='rig2', *, strict=True):
         return head, _scaled_texture(load(head['sheet']), head, density), pair
 
     body_density = data.get('body_density', 1)
-    if type(body_density) is not int or body_density not in (1, 2):
-        raise ValueError('body_density must be 1 or 2')
 
     @lru_cache(None)
     def body_part(ref):

@@ -40,6 +40,11 @@ add_custom_command(
     DEPENDS
         "${PACK_ASSETS_SCRIPT}"
         ${STAGE_ASSET_INPUTS}
+        "${STAGE_DIR}/host/vmd_test.cpp"
+        "${VMD_DIR}/demo.c"
+        "${REPO}/tools/release_io.py"
+        "${REPO}/tools/rig2/registered_art.py"
+        "${REPO}/tools/rig2/hand_atlas.py"
         ${stage_pack_deps}
         "${VMD_DIR}/dance.bin"
         "${VMD_DIR}/extra.bin"

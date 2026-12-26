@@ -31,6 +31,8 @@ build/stage-check/stage_vmd_test \
 
 ## 构建 ESP32-S31 固件
 
+打包需要 Linux 主机的 CMake、C/C++ 编译器和 zlib 开发包。脚本自动构建当前源码的原生加载探针，检查主角、可选副角、手型及动作数据后再替换资源包。默认角色输入为规范化 RIG2 或清单。旧 RIG1 仅可通过脚本显式传入 `--allow-rig1 --role-rig`，可与 `--with-native` 组合，不能用于双 RIG2。此检查针对本次构建的播放器，不证明旧固件或设备内存可用。
+
 先加载 ESP-IDF 6.2 环境（实测提交 `7b9cc1ac79f865983f59bb8ff3ff43eb74ff1dbe`）并设置 `MOSAICO_VIBE_ROOT`：
 
 ```sh

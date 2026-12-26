@@ -110,9 +110,11 @@ size_t fixed_pose_diff(uint16_t *a, uint16_t *b, const uint16_t *bg, bool use_tr
 int main(int argc, char **argv) {
     assert(argc >= 3);
     const char *hand_path = nullptr;
+    const bool check_pack = argc == 6 && !strcmp(argv[3], "--check-pack");
+    if (check_pack && strcmp(argv[5], "-")) hand_path = argv[5];
     bool expect_mouth = false;
     bool expect_blink = false;
-    for (int i = 4; i < argc; ++i) {
+    for (int i = 4; !check_pack && i < argc; ++i) {
         if (strcmp(argv[i], "--expect-mouth") == 0) expect_mouth = true;
         else if (strcmp(argv[i], "--expect-blink") == 0) expect_blink = true;
         else if (strcmp(argv[i], "--hand-atlas") == 0 && i + 1 < argc) hand_path = argv[++i];
@@ -127,6 +129,25 @@ int main(int argc, char **argv) {
     const auto extra = read_asset(vmd_dir, "extra.bin");
     const auto fingers = read_asset(vmd_dir, "fingers.bin");
     const auto idle_vrma = read_asset(vmd_dir, "idle_vrma.bin");
+
+    if (check_pack) {
+        demo_stage_art_only();
+        if (!demo_init(scene.data(), scene.size(), dance.data(), dance.size()) ||
+            !demo_extra(extra.data(), extra.size()) ||
+            !demo_fingers(fingers.data(), fingers.size()) ||
+            !demo_idle_clips(idle_vrma.data(), idle_vrma.size())) return 1;
+        std::vector<uint8_t> hands;
+        if (hand_path) {
+            hands = read_file(hand_path);
+            if (!demo_hand_atlas(hands.data(), hands.size())) return 1;
+        }
+        if (strcmp(argv[4], "-")) {
+            const auto role = read_file(argv[4]);
+            if (!demo_attach_role(role.data(), role.size()) ||
+                !demo_select_role(true) || !demo_select_role(false)) return 1;
+        }
+        return 0;
+    }
 
     assert(demo_init(scene.data(), scene.size(), dance.data(), dance.size()));
     assert(demo_extra(extra.data(), extra.size()));

@@ -6,6 +6,12 @@ from pathlib import Path
 import struct
 import sys
 import zlib
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools"))
+from release_io import atomic_write, directory_lock
 
 
 def compute_checksum(data: bytes) -> int:
@@ -46,13 +52,12 @@ def load_full_ui_font(font_path: Path, labels: Path) -> bytes:
     return font.data
 
 
-def pack_assets(entries: list[tuple[str, Path | bytes]], output: Path, max_size: int) -> None:
+def pack_assets(entries: list[tuple[str, bytes]], output: Path, max_size: int) -> None:
     max_name_len = 32
     merged_data = bytearray()
     file_info_list: list[tuple[str, int, int, int, int]] = []
 
-    for file_name, file_path in entries:
-        data = file_path.read_bytes() if isinstance(file_path, Path) else file_path
+    for file_name, data in entries:
         file_size = len(data)
         if ( file_name.endswith((".ems1", ".bin", ".rig2")) ):
             merged_data.extend(bytes((-len(merged_data) - 2) % 4))
@@ -76,31 +81,59 @@ def pack_assets(entries: list[tuple[str, Path | bytes]], output: Path, max_size:
             f"Asset image {len(payload)} bytes exceeds partition limit {max_size} bytes"
         )
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(payload)
+    validate_stage(dict(entries))
+    atomic_write(output, payload)
     print(
         f"Packed {total_files} assets -> {output} "
         f"({len(payload) / 1048576:.2f} MiB / {max_size / 1048576:.2f} MiB max)"
     )
 
 
-def read_role(path: Path, *, canonical: bool) -> bytes:
+def read_role(path: Path, *, allow_rig1=False) -> bytes:
     if path.suffix == ".json":
-        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools/rig2"))
+        sys.path.insert(0, str(ROOT / "tools/rig2"))
         from registered_art import compile_sheet
-        return compile_sheet(path, fmt="rig2")
-    data = path.read_bytes()
-    if canonical:
-        if len(data) < 16 or data[:4] != b"RIG2":
-            raise ValueError(f"Expected a RIG2 model: {path}")
-        size = struct.unpack_from("<I", data, 4)[0]
-        if not 96 <= size <= 16 * 1024 * 1024:
-            raise ValueError(f"Unsupported RIG2 size: {path}")
-        decoder = zlib.decompressobj()
-        raw = decoder.decompress(data[8:], size + 1)
-        # The profile is 19 little-endian floats followed by the flags.
-        if not decoder.eof or len(raw) != size or not raw[76] & 0x80:
-            raise ValueError(f"Expected a canonical RIG2 model: {path}")
+        data = compile_sheet(path, fmt="rig2")
+    else:
+        data = path.read_bytes()
+    if allow_rig1 and data[:4] == b"RIG1":
+        return data
+    if len(data) < 16 or data[:4] != b"RIG2":
+        raise ValueError(f"Expected a RIG2 model: {path}")
+    size = struct.unpack_from("<I", data, 4)[0]
+    if not 96 <= size <= 16 * 1024 * 1024:
+        raise ValueError(f"Unsupported RIG2 size: {path}")
+    decoder = zlib.decompressobj()
+    raw = decoder.decompress(data[8:], size + 1)
+    if not decoder.eof or decoder.unused_data or len(raw) != size:
+        raise ValueError(f"Malformed RIG2: {path}")
+    flags = struct.unpack_from("<I", raw, 76)[0]
+    if flags & ~0x1fff or not flags & 0x80:
+        raise ValueError(f"Unsupported or noncanonical RIG2 flags {flags:#x}: {path}")
     return data
+
+
+def validate_stage(files):
+    """Exercise the actual primary, secondary, motion and hand loaders together."""
+    host = ROOT / "projects/tianyi_stage/host"
+    build = ROOT / "build/stage-pack-check"
+    build.mkdir(exist_ok=True, parents=True)
+    with directory_lock(build):
+        for args in (["-S", host, "-B", build, "-DCMAKE_BUILD_TYPE=Release"],
+                     ["--build", build, "--target", "stage_vmd_test", "-j4"]):
+            subprocess.run(["cmake", *args], check=True, stdout=subprocess.DEVNULL)
+    primary = next(n for n in ("stage_primary.rig2", "tianyi_live.ems1", "stage_role.rig2")
+                   if n in files)
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        for name, data in files.items():
+            (work / name).write_bytes(data)
+        secondary = "stage_role.rig2"
+        command = [build / "stage_vmd_test", primary, work, "--check-pack",
+                   secondary if secondary in files and secondary != primary else "-",
+                   "hands.bin" if "hands.bin" in files else "-"]
+        if subprocess.run(command, cwd=work).returncode:
+            raise ValueError(f"Native stage loader rejected {primary} or accompanying assets")
 
 
 def main() -> None:
@@ -126,7 +159,11 @@ def main() -> None:
     parser.add_argument("--hand-atlas", type=Path, help="Optional HND1 hand atlas (.bin or .json)")
     parser.add_argument("--background", type=Path, help="Optional 480x480 RGB565 ZBG1 backdrop")
     parser.add_argument("--with-native", action="store_true", help="Keep Tianyi EMS1 alongside --role-rig")
+    parser.add_argument("--allow-rig1", action="store_true",
+                        help="Allow a legacy RIG1 via --role-rig only with EMS1 or alone")
     args = parser.parse_args()
+    if args.allow_rig1 and (args.primary_rig or not args.role_rig):
+        parser.error("--allow-rig1 requires --role-rig without --primary-rig")
     if args.primary_rig and args.with_native:
         parser.error("--primary-rig cannot be combined with --with-native")
     if args.with_native and not args.role_rig:
@@ -135,21 +172,23 @@ def main() -> None:
     labels = project_dir / "main/stage_ui_text.h"
     include_native = args.with_native or not (args.primary_rig or args.role_rig)
     bg = args.background or wardrobe / "live_stage.bg"
-    if args.background:
-        raw = bg.read_bytes()
-        size = 480 * 480 * 2
-        if raw[:8] != b"ZBG1" + struct.pack("<I", size):
-            raise ValueError("Expected a 480x480 ZBG1 background")
-        decoder = zlib.decompressobj()
-        if len(decoder.decompress(raw[8:], size + 1)) != size or not decoder.eof:
-            raise ValueError("Malformed ZBG1 background")
-    entries: list[tuple[str, Path | bytes]] = [("live_stage.bg", bg)]
+    raw = bg.read_bytes()
+    size = 480 * 480 * 2
+    if raw[:8] != b"ZBG1" + struct.pack("<I", size):
+        raise ValueError("Expected a 480x480 ZBG1 background")
+    decoder = zlib.decompressobj()
+    if len(decoder.decompress(raw[8:], size + 1)) != size or not decoder.eof or decoder.unused_data:
+        raise ValueError("Malformed ZBG1 background")
+    entries = [("live_stage.bg", raw)]
     if include_native:
-        entries.append(("tianyi_live.ems1", wardrobe / "tianyi_live.ems1"))
+        native = (wardrobe / "tianyi_live.ems1").read_bytes()
+        if native[:4] != b"EMS1":
+            raise ValueError("Expected native EMS1")
+        entries.append(("tianyi_live.ems1", native))
     if args.primary_rig is not None:
-        entries.append(("stage_primary.rig2", read_role(args.primary_rig, canonical=True)))
+        entries.append(("stage_primary.rig2", read_role(args.primary_rig)))
     if args.role_rig is not None:
-        entries.append(("stage_role.rig2", read_role(args.role_rig, canonical=bool(args.primary_rig))))
+        entries.append(("stage_role.rig2", read_role(args.role_rig, allow_rig1=args.allow_rig1)))
     if args.hand_atlas is not None:
         if args.hand_atlas.suffix == ".json":
             sys.path.insert(0, str(project_dir.parent.parent / "tools/rig2"))
@@ -165,7 +204,7 @@ def main() -> None:
         vmd_path = vmd_main / vmd_name
         if not vmd_path.is_file():
             raise FileNotFoundError(f"Missing required VMD pack resource: {vmd_path}")
-        entries.append((vmd_name, vmd_path))
+        entries.append((vmd_name, vmd_path.read_bytes()))
     entries.append(("font_stage_ui.bin", load_full_ui_font(args.font_file, labels)))
     entries.sort(key=lambda item: sort_key(item[0]))
     pack_assets(entries, args.output, args.partition_size)

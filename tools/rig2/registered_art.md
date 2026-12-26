@@ -1,11 +1,17 @@
 # 已分层角色接入统一 2.5D 舞台链路（Host & ESP32-S31）
 
-在仓库根目录执行，示例需要清单和同目录中的图集。
+旧清单可省略 `schema`，显式版本使用 `rig2.registered_art/1`。顶层未知字段、错误类型及无效方向引用会在读取纹理前报错。`head_density` 和 `body_density` 只能填整数 1 或 2。导出旧 RIG1 时注意检查功能丢失警告。
+
+从仓库根目录执行。需要 CMake、C/C++ 编译器、zlib 和 Python 3。以下命令编译柠小柚的分层图集，并用主机播放器检查与原生星歌的角色切换、口型和眨眼。
 
 ```sh
-.venv-editor/bin/python tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json /tmp/role.rig2
-(cd projects/tianyi_vmd && ../../build/rig-editor/rig_dance /tmp/role.raw --bank 0 /tmp/role.rig2)
-ffplay -f rawvideo -pixel_format rgb565le -video_size 480x480 -framerate 30 /tmp/role.raw
+python3 -m pip install -r tools/rig2/requirements.txt
+B="$PWD/build/stage-check"
+cmake -S projects/tianyi_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$B" --target stage_vmd_test -j
+python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json "$B/ning.rig2"
+"$B/stage_vmd_test" projects/tianyi_stage/wardrobe/tianyi_live.ems1 \
+  projects/tianyi_vmd/main "$B/ning.rig2" --expect-mouth --expect-blink
 ```
 
 - 复制示例配置到新素材目录。`profile` 按 480 像素画布声明目标骨架，字段对应 `PortraitProfile`。
@@ -16,7 +22,7 @@ ffplay -f rawvideo -pixel_format rgb565le -video_size 480x480 -framerate 30 /tmp
   1. **严禁背发粘连头壳**：`covers_arms: true` 的视角必须提供独立的 `hair` 或 `hair_l/c/r` 背发层，且 `head` 在颈部支点以下不得拖带未拆分长发（`<= 26px`），违例在编译期直接报错拦截（仅传 `--allow-legacy` 允许旧原型调试）。
   2. **腰线自动/显式分裙**：未单独提供 `skirt` 的连衣裙 `body` 会在编译期沿腰部支点自动切分为上衣 `body` 与下装 `skirt`（保留双线性无缝重叠边），各自独立绑定胸腔与骨盆扭转及离心裙摆。
   3. **离线预烘焙双骨连续带与视角元数据**：上下臂与大小腿在打包期直接拉直合成连续条带并合入共享纹理池（不再重复存储原始断肢贴图），同时预计算 16 视角标称偏航角、头部防穿模包络与发束 `6×6` 有效网格掩码。ESP32-S31 板端加载 `RIG2` 零像素扫描、零重采样、零额外 `LimbChain` 堆分配。
-- `registered_art.py` 默认输出规范化 **`RIG2`**（可通过 `projects/tianyi_stage/scripts/pack_assets.py --role-rig examples/rig2/ningxiaoyou/manifest.json` 直接打包为 `stage_role.rig2` 上板运行）；传 `--format rig1` 保留旧 Host 中间流兼容（如 `knit_dance.py`）。
+- `registered_art.py` 默认输出规范化 **RIG2**。板端构建方法见[星歌与柠小柚共用舞台](../../examples/rig2/README.md)。`--format rig1` 仅供需要旧版中间流的工具使用。
 
 ### RIG2 颈领和折肘
 
@@ -61,13 +67,7 @@ ffplay -f rawvideo -pixel_format rgb565le -video_size 480x480 -framerate 30 /tmp
 4. 可选的 `head_density` 默认为 1。设为 2 时，编译器以双倍分辨率采样头部和五官，保持头部尺寸、颈部连接和转头位移不变。此选项不能与旧式正脸整图贴片 `expressions` 同用。
 5. 可选的 `rest_sheet` 提供普通闭眼和闭唇轮廓，`smile_sheet` 提供笑眼和微笑嘴型。图集必须和睁眼张嘴图使用相同布局，编译器只收录五官区域。单眼侧面请把嘴唇外侧透明区域纳入嘴框。每个方向可选择这套画稿或 `layered_face`。柠小柚的 `reverse.png` 用于发饰被遮住的一侧。
 6. 两套新版柠小柚要求播放器同时支持 0x100 和 0x200。0x100 在转头校正表之前增加 16 组小端 uint16 纹理索引，按普通和微笑排序，0xffff 表示缺省。0x200 表示头部 UV 与旋转中心采用双倍纹理坐标，颈部连接向量仍使用模型单位。升级时须同步更新固件和模型。
-7. Host 可选输入 48 kHz 双声道小端有符号 16 位裸 PCM。每套动作 20 秒。没有音频时开口信号为零，眨眼和视线仍可用。
-
-```sh
-.venv-editor/bin/python tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json /tmp/face.rig2
-ffmpeg -i "$SONG" -t 20 -ac 2 -ar 48000 -f s16le /tmp/face.pcm
-(cd projects/tianyi_vmd && ../../build/rig-editor/rig_dance /tmp/song.raw --bank 1 /tmp/face.rig2 /tmp/face.pcm)
-```
+7. 上方的 `stage_vmd_test` 使用固定姿势和模拟信号检查像素变化。换成自己的角色后，只在具备对应表情时传 `--expect-mouth` 和 `--expect-blink`。仍需人工复核闭眼残留和口型位置。
 
 ### 演唱会服装与发束
 
@@ -104,17 +104,8 @@ ffmpeg -i "$SONG" -t 20 -ac 2 -ar 48000 -f s16le /tmp/face.pcm
 
 建议以同一姿势验证左右注视、闭眼张嘴、触摸恢复、圆口和宽口。对新角色需重新核对眼框位置、肤色和被刘海遮挡的眉部。不要将眼框跨过发饰或脸部边界。未标注纯侧脸时不渲染新五官。
 
-### 本地歌曲的表情轨道
+### 星光花园的表情轨道
 
-有时间对齐的干声时，可复用同一份 RIG2 包，在 Host 给不同歌曲配置独立的 SNG1。使用 NumPy、SciPy 和 FFmpeg。原曲与干声保持相同起点和长度，保留前奏和间奏。只给混音时可先用外部人声分离工具得到估计干声。分离质量、和声和残余伴奏都会影响结果。
+按[星光花园示例](../../examples/rig2/README.md#concert)构建 `stage_concert` 并运行 [concert.py](../../examples/rig2/ningxiaoyou/concert.py)。脚本用预设动作和表情曲线生成 `motion.bin` 和 `voice.bin`，再输出两个 12 秒的无声视频。当前仓库未提供将任意歌曲或干声转为表情轨的工具。板端蓝牙音箱仍使用实时音频分析。
 
-```sh
-ffmpeg -i "$SONG" -t 20 -ar 48000 -ac 2 -f s16le /tmp/song.pcm
-ffmpeg -i "$VOCALS" -t 20 -acodec pcm_s16le /tmp/vocal.wav
-python3 tools/rig2/singing_cues.py /tmp/vocal.wav /tmp/song.sng
-(cd projects/tianyi_vmd && ../../build/rig-editor/rig_dance /tmp/preview.raw --bank 1 /tmp/role.rig2 /tmp/song.pcm /tmp/song.sng)
-```
-
-Host 的舞蹈预览固定为 20 秒。最后一个参数可省略以复现蓝牙混音分析路径。SNG1 为四字节 ASCII 标识，后接 30 Hz 的五字节记录，各通道范围为 0 至 255，依次为开口、圆唇、宽口、持续音强调和句末收口。编译时根据干声能量、周期性和频带分布估计，不能识别歌词或精确音素。长音和句末是表演提示，未做音高或情感分类。
-
-播放器每帧先调用 `demo_controls`，再按当前音频播放位置调用 `demo_singing_at`，最后调用 `demo_step`。音乐时钟与动作库编号相互独立。缺轨或越过末尾时 API 返回 false，继续使用实时控制。Host 对照命令在指定了无效或过短的轨道时直接报错，避免误把回退结果当作新版。当前固件中的蓝牙路径仍沿用旧方法，未接入歌曲匹配或自动找轨。
+`voice.bin` 以四字节 ASCII 标识 `SNG1` 开头，后接 30 Hz 的五字节记录。各通道范围为 0 至 255，依次为开口、圆唇、宽口、持续音强调和句末收口。播放器每帧先调用 `demo_controls`，再按当前播放位置调用 `demo_singing_at`，最后调用 `demo_step`。缺轨或越过末尾时 `demo_singing_at` 返回 false，继续使用实时控制。
