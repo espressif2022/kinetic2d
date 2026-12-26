@@ -1,4 +1,4 @@
-"""Experimental VRM 1.0 T-pose -> editable RIG2. CPU-only, opaque skinned triangles."""
+"""Experimental VRM 0.x/1.0 T-pose -> editable RIG2. CPU-only, skinned triangles."""
 import argparse
 from functools import lru_cache
 import hashlib
@@ -39,10 +39,19 @@ class Model:
         self.bin = memoryview(data)[28+n:]
         require(tag == b'BIN\0' and size == len(self.bin) and len(doc['buffers']) == 1
                 and 'uri' not in doc['buffers'][0], 'Expected one embedded buffer')
-        vrm = doc.get('extensions', {}).get('VRMC_vrm', {})
-        require(vrm.get('specVersion') == '1.0', 'Expected VRM 1.0')
+        extensions = doc.get('extensions', {})
+        legacy = 'VRMC_vrm' not in extensions
+        vrm = extensions.get('VRM' if legacy else 'VRMC_vrm', {})
+        bones = vrm.get('humanoid', {}).get('humanBones')
+        if legacy:
+            require(isinstance(bones, list) and vrm.get('specVersion', '0.0').startswith('0.'),
+                    'Expected VRM 0.x or 1.0')
+            self.bones = {v['bone']: v['node'] for v in bones}
+        else:
+            require(vrm.get('specVersion') == '1.0', 'Expected VRM 1.0')
+            self.bones = {k: v['node'] for k, v in bones.items()}
         self.provenance = dict(sha256=hashlib.sha256(data).hexdigest(), meta=vrm['meta'])
-        self.bones = {k: v['node'] for k, v in vrm['humanoid']['humanBones'].items()}
+        self.has_skirt = False
         self.parents = {}
         self.world = {}
         for i, node in enumerate(doc['nodes']):
@@ -51,6 +60,10 @@ class Model:
                 self.parents[child] = i
         for i in range(len(doc['nodes'])):
             self.transform(i, set())
+        if legacy:
+            # VRM 0.x faces -Z. Rotate the bound skeleton and skin together.
+            for matrix in self.world.values():
+                matrix[[0, 2]] *= -1
 
     def transform(self, i, seen):
         if i in self.world:
@@ -99,8 +112,8 @@ class Model:
         start = view.get('byteOffset', 0)
         end = start + view['byteLength']
         require(view['buffer'] == 0 and 0 <= start < end <= len(self.bin), 'Invalid image bounds')
-        pixels = cv2.imdecode(np.frombuffer(self.bin[start:end], np.uint8), cv2.IMREAD_COLOR)
-        require(pixels is not None and max(pixels.shape[:2]) <= 4096, 'Invalid or oversized texture')
+        pixels = cv2.imdecode(np.frombuffer(self.bin[start:end], np.uint8), cv2.IMREAD_UNCHANGED)
+        require(pixels is not None and pixels.ndim == 3 and pixels.dtype == np.uint8 and max(pixels.shape[:2]) <= 4096, 'Invalid or oversized texture')
         return pixels
 
     def geometry(self, mapping):
@@ -121,10 +134,17 @@ class Model:
                 require(len(inv) == len(joints), 'Bind count mismatch')
                 matrices = matrices @ inv.reshape(-1, 4, 4).transpose(0, 2, 1)
             names = []
+            skirt_joints = []
             for j in joints:
+                skirt = False
                 while j not in slots and j in self.parents:
+                    label = self.doc['nodes'][j].get('name', '').casefold()
+                    skirt |= 'skirt' in label or 'スカート' in label
                     j = self.parents[j]
-                names.append(slots.get(j, 'body'))
+                skirt_joints.append(skirt)
+                # VRoid skirt chains can descend from a thigh. Avoid tearing the
+                # dress into two limb strips. The compiler splits it at the waist.
+                names.append('body' if skirt else slots.get(j, 'body'))
             for prim in item(self.doc['meshes'], node['mesh'])['primitives']:
                 require(prim.get('mode', 4) == 4, 'Expected triangle mesh')
                 attr = prim['attributes']
@@ -147,8 +167,14 @@ class Model:
                 require(np.isfinite(xyz).all(), 'Nonfinite vertices')
                 mat = item(self.doc['materials'], prim['material']) if 'material' in prim else {}
                 pbr = mat.get('pbrMetallicRoughness', {})
-                require('COLOR_0' not in attr and
-                        mat.get('alphaMode','OPAQUE') == 'OPAQUE', 'Expected opaque materials without vertex colors')
+                mode = mat.get('alphaMode', 'OPAQUE')
+                require('COLOR_0' not in attr and mode in ('OPAQUE', 'MASK', 'BLEND'),
+                        'Unsupported material mode or vertex colors')
+                cutoff = mat.get('alphaCutoff', .5) if mode == 'MASK' else .35
+                # Approximate translucent strands as cutouts at supersampled resolution.
+                alpha = pbr.get('baseColorFactor', [1]*4)[3]
+                if mode != 'OPAQUE' and alpha < cutoff:
+                    continue
                 rgb = np.asarray(pbr.get('baseColorFactor', [1]*4)[:3])
                 color = (np.clip(rgb[::-1], 0, 1)**(1/2.2)*255).round().astype('u1')
                 texture = uv = None
@@ -160,6 +186,13 @@ class Model:
                     require(uv.dtype.kind == 'f' and len(uv) == len(pos) and np.isfinite(uv).all(),
                             'Expected float texture coordinates')
                     texture = self.texture(ref['index'])
+                    if mode == 'OPAQUE':
+                        texture = texture[:, :, :3]
+                    elif texture.shape[2] == 4:
+                        texture = texture.copy()
+                        texture[:, :, 3] = (texture[:, :, 3]*alpha >= cutoff*255)*255
+                if any(skirt_joints) and (np.asarray(skirt_joints)[ids] & (w > 0))[tri].any():
+                    self.has_skirt = True
                 labels = np.asarray(names)[ids]
                 keys = sorted(set(names))
                 scores = np.stack([(w*(labels == key)).sum(1)[tri].sum(1) for key in keys])
@@ -220,15 +253,21 @@ def render(groups, origin, yaw, scale, roll=0):
         z = p[2] + i*u[2] + j*v[2]
         buf = depth[y:bottom, x:right]
         mask = (i >= -1e-6) & (j >= -1e-6) & (i+j <= 1.000001) & (z > buf)
-        buf[mask] = z[mask]
+        if not mask.any():
+            continue
         dst = image[y:bottom, x:right]
         if texture is None:
             dst[mask] = (*color, 255)
         else:
             coords = uv[0] + i[mask, None]*(uv[1]-uv[0]) + j[mask, None]*(uv[2]-uv[0])
             tx, ty = ((coords % 1) * texture.shape[1::-1]).astype(int).T
-            dst[mask, :3] = texture[ty, tx] * (color/255)
+            if texture.shape[2] == 4:
+                visible = texture[ty, tx, 3] != 0
+                mask[mask] = visible
+                ty, tx = ty[visible], tx[visible]
+            dst[mask, :3] = texture[ty, tx, :3] * (color/255)
             dst[mask, 3] = 255
+        buf[mask] = z[mask]
     return image, -lo
 
 
@@ -304,11 +343,19 @@ def bake(model, folder):
             if slot.endswith(('_hand', '_forearm', '_shin')):
                 # Extend the cut back over the adjacent bone for the rotating joint.
                 n = max(2, int(.09*length('LowerArm')))
-                row = int(max(0, pivot[1])) + n
+                row = int(max(0, pivot[1])) + (1 if slot.endswith('_hand') else n)
                 if row < len(tile):
                     tile = np.pad(tile, ((n, 0), (0, 0), (0, 0)))
                     tile[:row+n] = tile[row+n]
                     pivot[1] += n
+            if slot.endswith('_thigh'):
+                # Leave enough matching pixels on both sides of the knee for
+                # the compiler's +/-4 px continuous-strip crossfade.
+                knee = int(round(pivot[1] + 2*scale*(origin[1]-joints[ends[name]][1])))
+                start = min(knee-6, len(tile)-1)
+                if start >= 0 and tile[start, :, 3].any():
+                    tile = np.pad(tile, ((0, max(0, knee+10-len(tile))), (0, 0), (0, 0)))
+                    tile[start:knee+10] = tile[start].copy()
             h, w = tile.shape[:2]
             if slot == 'head' and h-pivot[1] > 44:
                 # Long hair below the jaw follows the skull but draws behind the torso.
@@ -331,8 +378,12 @@ def bake(model, folder):
             spec = parts[ref] = dict(sheet=f'view_{key}.png', rect=[offset, 0, offset+w, h],
                                      anchor=pivot.tolist(), scale=[.5, .5])
             if name in ends:
-                bone = name.removeprefix('left').removeprefix('right')
-                spec['end'] = (pivot + [0, 2*length(bone)]).tolist()
+                # Keep the projected joint offset. The strip compiler straightens
+                # each segment about this axis, including inward-sloping knees.
+                dx, dy, _ = joints[ends[name]] - origin
+                a, b = math.cos(roll), math.sin(roll)
+                vector = np.array([a*dx-b*dy, -b*dx-a*dy])
+                spec['end'] = (pivot + 2*scale*vector).tolist()
             elif arm:
                 spec['end'] = (pivot + [0, max(2, h-pivot[1])]).tolist()
             (defaults if shared else view['slots'])[slot] = ref
@@ -346,7 +397,7 @@ def bake(model, folder):
             x += w
         require(cv2.imwrite(str(folder/f'view_{key}.png'), sheet), 'PNG write failed')
     manifest = dict(schema='rig2.registered_art/1', profile=profile, directions=list(views),
-                    views=views, defaults=defaults, parts=parts, waist_split=False, fold_elbows=True)
+                    views=views, defaults=defaults, parts=parts, waist_split=model.has_skirt, fold_elbows=True)
     path = folder/'manifest.json'
     path.write_text(json.dumps(manifest, indent=2, allow_nan=False))
     (folder/'avatar.rig2').write_bytes(compile_sheet(path))
