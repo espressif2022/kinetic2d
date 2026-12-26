@@ -19,6 +19,7 @@ add_executable(stage_vmd_test
     ${TIANYI_VMD_MAIN}/dance_clock.cpp)
 target_include_directories(stage_vmd_test PRIVATE ../main ${TIANYI_VMD_MAIN})
 target_link_libraries(stage_vmd_test PRIVATE emote::motion ZLIB::ZLIB m)
+target_compile_definitions(stage_vmd_test PRIVATE K2D_HOST_PROBE)
 target_compile_options(stage_vmd_test PRIVATE -UNDEBUG -Wall -Wextra)
 add_test(NAME stage_vmd_test COMMAND stage_vmd_test
     ${CMAKE_CURRENT_SOURCE_DIR}/../wardrobe/tianyi_live.ems1

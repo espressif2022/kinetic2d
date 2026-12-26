@@ -778,16 +778,22 @@ def validate_manifest(data):
             raise ValueError(f'$.{key}: expected 1 or 2')
 
 
-def compile_sheet(path, fmt='rig2', *, strict=True):
+def compile_sheet(path, fmt='rig2', *, strict=True, body_density_override=None, dependencies=None):
     """Absolute sheet coordinates. RGB uses blue key, RGBA uses straight alpha."""
     data = json.loads(path.read_text())
     validate_manifest(data)
+    if body_density_override is not None:
+        if type(body_density_override) is not int or body_density_override not in (1, 2) or fmt != 'rig2':
+            raise ValueError('A body density override requires RIG2 and density 1 or 2')
+        data['body_density'] = body_density_override
 
     @lru_cache(None)
     def load(name):
         file = (path.parent / name).resolve()
         if not file.is_relative_to(path.parent.resolve()):
             raise ValueError('Sheet must live alongside the manifest')
+        if dependencies is not None:
+            dependencies.add(file)
         image = cv2.imread(str(file), cv2.IMREAD_UNCHANGED)
         if image is None or image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] not in (3, 4):
             raise ValueError(f'Expected RGB or RGBA sheet: {file}')

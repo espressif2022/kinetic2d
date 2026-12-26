@@ -1596,6 +1596,12 @@ static bool prepare_mimic(const RegisteredArt *model, Mimic *state) {
     return state->buffer!=NULL;
 }
 
+#ifdef K2D_HOST_PROBE
+size_t demo_face_cache_bytes(void) {
+    return mimic.capacity * sizeof(uint32_t);
+}
+#endif
+
 static float face_random(void) {
     mimic.sequence = mimic.sequence*1664525u + 1013904223u;
     return (mimic.sequence>>8)*(1.f/16777216.f);

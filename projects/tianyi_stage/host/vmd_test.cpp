@@ -1,4 +1,6 @@
 #include "demo.h"
+#include "stage_assets.h"
+extern "C" size_t demo_face_cache_bytes(void);
 #include "stage_fx.h"
 #include "stage_rhythm.h"
 #include "stage_vmd.h"
@@ -110,7 +112,8 @@ size_t fixed_pose_diff(uint16_t *a, uint16_t *b, const uint16_t *bg, bool use_tr
 int main(int argc, char **argv) {
     assert(argc >= 3);
     const char *hand_path = nullptr;
-    const bool check_pack = argc == 6 && !strcmp(argv[3], "--check-pack");
+    const bool preview = argc == 7 && !strcmp(argv[3], "--preview");
+    const bool check_pack = preview || (argc == 6 && !strcmp(argv[3], "--check-pack"));
     if (check_pack && strcmp(argv[5], "-")) hand_path = argv[5];
     bool expect_mouth = false;
     bool expect_blink = false;
@@ -141,11 +144,28 @@ int main(int argc, char **argv) {
             hands = read_file(hand_path);
             if (!demo_hand_atlas(hands.data(), hands.size())) return 1;
         }
+        const size_t primary_cache = demo_face_cache_bytes();
+        size_t second_cache = 0;
+        std::vector<uint8_t> role;
         if (strcmp(argv[4], "-")) {
-            const auto role = read_file(argv[4]);
-            if (!demo_attach_role(role.data(), role.size()) ||
-                !demo_select_role(true) || !demo_select_role(false)) return 1;
+            role = read_file(argv[4]);
+            if (!demo_attach_role(role.data(), role.size()) || !demo_select_role(true)) return 1;
+            second_cache = demo_face_cache_bytes();
+            if (!demo_select_role(false)) return 1;
         }
+        if (preview) {
+            const auto bg = read_asset(vmd_dir, "live_stage.bg");
+            static uint16_t frame[480 * 480];
+            if (bg.size() <= 8 || !stage_asset_inflate(bg.data() + 8, bg.size() - 8,
+                    reinterpret_cast<uint8_t *>(frame), sizeof(frame))) return 1;
+            demo_set_overlay_bg(true);
+            const auto ms = static_cast<uint32_t>(strtoul(argv[6], nullptr, 10));
+            demo_controls(true, ms / 500.f, 0.f, 0.f, false);
+            if (!demo_step(frame, ms, ms, 1.f, 1.f / 30)) return 1;
+            FILE *out = fopen("frame.rgb565", "wb");
+            if (!out || fwrite(frame, sizeof(frame), 1, out) != 1 || fclose(out)) return 1;
+        }
+        printf("%zu %zu\n", primary_cache, second_cache);
         return 0;
     }
 

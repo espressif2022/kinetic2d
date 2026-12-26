@@ -127,8 +127,14 @@ class Release(unittest.TestCase):
         out.write_bytes(b'prior')
         rig = self.root / 'bad.rig2'
         # Plausible header, size, compression and canonical flag but no geometry.
-        raw = bytearray(96)
+        raw = bytearray(104)
         struct.pack_into('<I', raw, 76, 0x80)
+        rig.write_bytes(b'RIG2' + struct.pack('<I', len(raw)) + zlib.compress(raw))
+        with self.assertRaisesRegex(ValueError, 'texture count'):
+            stage.read_role(rig)
+        # A single 1x1 texture gets past the static budget scan, but still lacks geometry.
+        struct.pack_into('<H', raw, 86, 1)
+        struct.pack_into('<HH', raw, 92, 1, 1)
         rig.write_bytes(b'RIG2' + struct.pack('<I', len(raw)) + zlib.compress(raw))
         args = ['pack', '--output', str(out), '--role-rig', str(rig), '--with-native']
         with patch.object(stage, 'load_full_ui_font', return_value=b'font'), patch.object(sys, 'argv', args):
