@@ -1,5 +1,5 @@
 diff --git a/scripts/build_default_assets.py b/scripts/build_default_assets.py
-index d7abd36..f676c5b 100755
+index d7abd36..607a25f 100755
 --- a/scripts/build_default_assets.py
 +++ b/scripts/build_default_assets.py
 @@ -332,6 +332,53 @@ def process_extra_files(extra_files_dir, assets_dir):
@@ -76,7 +76,7 @@ index d7abd36..f676c5b 100755
      """
      Build assets using integrated functions (no external dependencies)
      """
-@@ -918,11 +969,26 @@ def build_assets_integrated(wakenet_model_paths, multinet_model_paths, text_font
+@@ -918,11 +969,34 @@ def build_assets_integrated(wakenet_model_paths, multinet_model_paths, text_font
          text_font = process_text_font(text_font_path, assets_dir) if text_font_path else None
          emoji_collection = process_emoji_collection(emoji_collection_path, assets_dir) if emoji_collection_path else None
          extra_files = process_extra_files(extra_files_path, assets_dir) if extra_files_path else None
@@ -91,7 +91,6 @@ index d7abd36..f676c5b 100755
          
 +        if paged_font:
 +            from paged_font import pack
-+            from pathlib import Path
 +            font_path = Path(assets_dir, text_font)
 +            font_path.write_bytes(pack(font_path.read_bytes()))
 +            index_path = Path(assets_dir, 'index.json')
@@ -100,10 +99,44 @@ index d7abd36..f676c5b 100755
 +            index['text_font_fcz1'] = index.pop('text_font')
 +            index_path.write_text(json.dumps(index, indent=4))
 +
++        # Only the Kinetic2D target has this marker and a wardrobe.
++        project = Path(__file__).resolve().parents[1]
++        if (project / '.kinetic2d-generated').is_file() and extra_files_path and (
++                Path(extra_files_path).resolve() == project / 'assets/wardrobe'):
++            sys.path.insert(0, str(project.parents[1] / 'tools'))
++            from catalog_release import asset_name, validate_catalog
++            files = {asset_name(p.name): p.read_bytes() for p in Path(assets_dir).iterdir()}
++            validate_catalog(files, 'xiaozhi_dafeiyu')
++
          # Generate config.json for packing
          config_path = generate_config_json(temp_build_dir, assets_dir)
          
-@@ -968,12 +1034,14 @@ def build_assets_integrated(wakenet_model_paths, multinet_model_paths, text_font
+@@ -937,11 +1011,10 @@ def build_assets_integrated(wakenet_model_paths, multinet_model_paths, text_font
+         
+         # Copy final assets.bin to output location
+         if os.path.exists(image_file):
+-            shutil.copy2(image_file, output_path)
+-            print(f"Successfully generated assets.bin: {output_path}")
++
+             
+             # Show size information
+-            total_size = os.path.getsize(output_path)
++            total_size = os.path.getsize(image_file)
+             print(f"Assets file size: {total_size / 1024:.2f}K ({total_size} bytes)")
+ 
+             if max_size is not None and total_size > max_size:
+@@ -951,6 +1024,10 @@ def build_assets_integrated(wakenet_model_paths, multinet_model_paths, text_font
+                 )
+                 return False
+             
++            with tempfile.TemporaryDirectory(dir=Path(output_path).parent) as tmp:
++                staged = Path(tmp) / 'assets.bin'
++                shutil.copy2(image_file, staged)
++                staged.replace(output_path)
+             return True
+         else:
+             print(f"Error: Generated assets.bin not found: {image_file}")
+@@ -968,12 +1045,14 @@ def build_assets_integrated(wakenet_model_paths, multinet_model_paths, text_font
  def main():
      parser = argparse.ArgumentParser(description='Build default assets based on configuration')
      parser.add_argument('--sdkconfig', required=True, help='Path to sdkconfig file')
@@ -118,7 +151,7 @@ index d7abd36..f676c5b 100755
      parser.add_argument('--base_assets', help='Replace speech models in an existing custom/Emote assets file')
      parser.add_argument('--name_length', type=int, default=32, help='Base assets filename field length')
      parser.add_argument('--max_size', type=lambda v: int(v, 0), default=None,
-@@ -1110,7 +1178,8 @@ def main():
+@@ -1110,7 +1189,8 @@ def main():
      success = build_assets_integrated(
          wakenet_model_paths, multinet_model_paths, text_font_path, emoji_collection_path,
          extra_files_path, args.output, multinet_model_info, font_bundle_id, args.max_size,

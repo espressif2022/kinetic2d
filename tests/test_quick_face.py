@@ -303,18 +303,18 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
 
 
 class RegisterAvatarTest(unittest.TestCase):
-    def test_register_roster_and_xiaozhi(self):
+    def test_register_roster(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
-            dummy_ems1 = tmp_dir / 'sample.ems1'
-            dummy_ems1.write_bytes(b'EMS1' + b'\x00' * 128)
-
-            # Roster showcase target
+            portrait = ROOT / 'projects/quick_face_showcase/assets/bust02.ems1'
             roster_root = tmp_dir / 'roster_showcase'
             (roster_root / 'assets').mkdir(parents=True)
-            shutil.copy2(ROOT / 'projects/roster_showcase/assets/catalog.json', roster_root / 'assets/catalog.json')
+            (roster_root / 'assets/catalog.json').write_text('{"avatars":[]}')
+            (roster_root / 'partitions.csv').write_text('assets,data,spiffs,0,0xaf0000,')
+            font = tmp_dir / 'font.bin'
+            font.write_bytes(b'fixture')
             cat = register_avatar.register_roster_showcase(
-                dummy_ems1, 'test_hero', '测试角色', project_root=roster_root
+                portrait, 'test_hero', '测试角色', project_root=roster_root, font_file=font
             )
             doc = json.loads(cat.read_text(encoding='utf-8'))
             entry = next(a for a in doc['avatars'] if a['avatar_id'] == 'test_hero')
@@ -328,24 +328,10 @@ class RegisterAvatarTest(unittest.TestCase):
             # 32-byte asset_name limit: 19-char ID + "_portrait.ems1" (14B) = 33B -> MUST reject
             with self.assertRaises(ValueError):
                 register_avatar.register_roster_showcase(
-                    dummy_ems1, 'a' * 19, '超长名称', project_root=roster_root
+                    portrait, 'a' * 19, '超长名称', project_root=roster_root
                 )
 
-            # XiaoZhi outfit target
-            xz_root = tmp_dir / 'xiaozhi_dafeiyu'
-            (xz_root / 'assets/wardrobe').mkdir(parents=True)
-            shutil.copy2(
-                ROOT / 'projects/xiaozhi_dafeiyu/assets/wardrobe/catalog.json',
-                xz_root / 'assets/wardrobe/catalog.json',
-            )
-            cat2 = register_avatar.register_xiaozhi_outfit(
-                dummy_ems1, 'test_look', '测试造型', parent_role='dafeiyu', project_root=xz_root
-            )
-            doc2 = json.loads(cat2.read_text(encoding='utf-8'))
-            dfy = next(a for a in doc2['avatars'] if a['avatar_id'] == 'dafeiyu')
-            look = next(o for o in dfy['outfits'] if o['id'] == 'test_look')
-            self.assertEqual(look['scene_file'], 'test_look_portrait.ems1')
-            self.assertTrue((xz_root / 'assets/wardrobe/test_look_portrait.ems1').is_file())
+            self.assertNotIn('wink', [a['id'] for a in entry['opening_actions']])
 
 
 class QuickFaceServerSecurityTest(unittest.TestCase):

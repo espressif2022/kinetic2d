@@ -21,10 +21,13 @@ class ShowcaseTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(register_avatar, 'ROOT', Path(tmp)):
             assets = Path(tmp) / 'projects/quick_face_showcase/assets'
             assets.mkdir(parents=True)
+            (assets.parent / 'partitions.csv').write_text('assets,data,spiffs,0,0xaf0000,')
+            font = Path(tmp) / 'font.bin'
+            font.write_bytes(b'fixture')
             catalog = assets / 'catalog.json'
             catalog.write_text('{"avatars":[]}')
             source = ROOT / 'projects/quick_face_showcase/assets/bust02.ems1'
-            args = [str(source), '--target', 'quick_face_showcase', '--id', 'lihe', '--name', '栗禾']
+            args = [str(source), '--target', 'quick_face_showcase', '--id', 'lihe', '--name', '栗禾', '--font-file', str(font)]
             register_avatar.main(args)
             entry, = json.loads(catalog.read_text())['avatars']
             self.assertEqual(entry['scene_skin'], '')

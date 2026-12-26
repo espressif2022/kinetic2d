@@ -25,7 +25,7 @@ import sys
 import tempfile
 import zlib
 
-import numpy as np
+
 
 TOOLS_DIR = Path(__file__).resolve().parent
 ROOT = TOOLS_DIR.parent
@@ -198,7 +198,8 @@ int main(int argc, char **argv) {
         for (uint32_t j = 0; j < skin_cnt; ++j) {
             if (strcmp(skins[j], sk) == 0) { seen = true; break; }
         }
-        if (!seen && skin_cnt < 64) {
+        if (!seen && skin_cnt == 64) return 2;
+        if (!seen) {
             skins[skin_cnt++] = sk;
         }
     }
@@ -217,7 +218,38 @@ int main(int argc, char **argv) {
 
     fprintf(jf, "{\"views\":%u,\"skin_count\":%u,\"skins\":[", vcnt, skin_cnt);
 
+    if (!skin_cnt) ADD_FAIL("invalid skin count");
     for (uint32_t si = 0; si < skin_cnt; ++si) {
+        if (!strncmp(argv[2], "catalog", 7)) {
+            const char *sk = skins[si];
+            if (si) fputc(',', jf);
+            fprintf(jf, "{\"skin\":");
+            json_escape_print(jf, sk);
+            for (uint32_t vi = 0; vi < vcnt; ++vi) {
+                const char *vsk = em_scene_bundle_view_skin(b, vi);
+                if (strcmp(vsk ? vsk : "", sk)) continue;
+                const em_scene_asset_t *view = NULL;
+                if (em_scene_bundle_activate_view(b, vi, &view) != ESP_OK || !view)
+                    ADD_FAIL("invalid view %u", vi);
+            }
+            const em_scene_asset_t *front = NULL;
+            if (em_scene_bundle_activate_skin_angle(b, sk, 0, &front) != ESP_OK || !front) {
+                ADD_FAIL("cannot load front for '%s'", sk);
+            } else {
+                int diff;
+                if (!strcmp(argv[2], "catalog-portrait") &&
+                    !check_portrait(canvas, front, sk, fb, fb_alt, &diff))
+                    ADD_FAIL("portrait requires pointer response, blink and four talk levels");
+                fprintf(jf, ",\"clips\":[");
+                for (int i = 0; front->actions && i < front->actions->clip_count; ++i) {
+                    if (i) fputc(',', jf);
+                    json_escape_print(jf, front->actions->clips[i].id);
+                }
+                fputc(']', jf);
+            }
+            fputc('}', jf);
+            continue;
+        }
         const char *sk = skins[si];
         uint32_t sk_views = em_scene_bundle_skin_view_count(b, sk);
         if (is_avatar && sk_views != 16U && sk_views != 22U && sk_views != 32U) {
@@ -607,6 +639,7 @@ def _ensure_gate_binary() -> Path:
                 [
                     'cc', '-std=c11', '-O2', '-fsanitize=address,undefined',
                     '-fno-sanitize-recover=all', '-g',
+                    *(['-no-pie'] if sys.platform.startswith('linux') else []),
                     str(src_c),
                     '-I', str(ROOT / 'components/emote_motion/include'),
                     '-I', str(ROOT / 'components/emote_motion/port/host/include'),
@@ -642,6 +675,7 @@ def _audit_binary_container(ems1_path: Path) -> tuple[dict, list[str]]:
     if errors:
         return {}, errors
 
+    import numpy as np
     dirty_alpha0_textures = 0
     raw_tex_bytes_sum = 0
     for ti in range(tcnt):
@@ -699,9 +733,11 @@ def run_ems1_gate(
             'errors': bin_errors,
         }
 
-    import tempfile
+    return _run_native(ems1_path, mode, prop_path, meta, bin_errors)
 
-    gate_bin = _ensure_gate_binary()
+
+def _run_native(ems1_path, mode, prop_path, meta, bin_errors, gate_bin=None):
+    gate_bin = gate_bin or _ensure_gate_binary()
     with tempfile.NamedTemporaryFile(prefix='ems1_gate_rt_', suffix='.json', delete=False) as tf:
         json_tmp = Path(tf.name)
     try:
