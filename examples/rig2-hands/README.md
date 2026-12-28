@@ -11,7 +11,7 @@ python3 -m pip install -r tools/rig2/requirements.txt
 B="$PWD/build/stage-check"
 cmake -S projects/tianyi_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$B" --target stage_vmd_test -j
-python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json "$B/ning.rig2"
+python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json "$B/ning.rig2"
 python3 tools/rig2/hand_atlas.py examples/rig2-hands/hand.json "$B/hands.bin"
 "$B/stage_vmd_test" projects/tianyi_stage/wardrobe/tianyi_live.ems1 \
   projects/tianyi_vmd/main "$B/ning.rig2" --expect-mouth --expect-blink \

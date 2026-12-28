@@ -126,7 +126,7 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 [柠小柚「星光花园」](examples/rig2/README.md#concert)提供可编辑的人物、手型、舞台和两种镜头的主机预览。
 
-也可以让两人都走标准 RIG2 路径。[小悠与柠小柚「柠檬花」](examples/rig2/README.md#双-rig2-舞台)提供可重编图集和双角色切换测试。
+也可以让两人都走标准 RIG2 路径。[小悠与柠小柚「星光花园」](examples/rig2/README.md#双-rig2-舞台)提供可重编图集和双角色切换测试。
 
 舞台支持实时切换上述两类角色，详见 [蓝牙双歌姬舞台构建说明](projects/tianyi_stage/README.md)、[RIG2 示例](examples/rig2/README.md)、[共享手型 HND1](examples/rig2-hands/README.md) 与 [RIG2 打包说明](tools/rig2/registered_art.md)。
 
@@ -134,7 +134,7 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 python3 -m pip install -r tools/rig2/requirements.txt
 cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
 cmake --build build/stage-check --target stage_vmd_test stage_inject -j
-python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json build/stage-check/ning.rig2
+python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json build/stage-check/ning.rig2
 build/stage-check/stage_vmd_test projects/tianyi_stage/wardrobe/tianyi_live.ems1 projects/tianyi_vmd/main build/stage-check/ning.rig2 --expect-mouth
 ```
 

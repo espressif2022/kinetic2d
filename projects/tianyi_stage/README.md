@@ -10,7 +10,7 @@ ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP �
 
 ## 两个标准角色
 
-[双 RIG2 示例](../../examples/rig2/README.md#双-rig2-舞台)提供小悠和柠小柚「柠檬花」的分层图集、重编及切换验证命令。配置 `TIANYI_PRIMARY_ROLE` 可以用标准 RIG2 替代原生主角色，配置 `TIANYI_SECOND_ROLE` 增加第二位角色。以下默认构建保留原有 EMS1 路径。
+[双 RIG2 示例](../../examples/rig2/README.md#双-rig2-舞台)提供小悠和柠小柚「星光花园」的分层图集、重编及切换验证命令。配置 `TIANYI_PRIMARY_ROLE` 可以用标准 RIG2 替代原生主角色，配置 `TIANYI_SECOND_ROLE` 增加第二位角色。以下默认构建保留原有 EMS1 路径。
 
 ## 主机回归验证
 
@@ -21,7 +21,7 @@ python3 -m pip install -r tools/rig2/requirements.txt
 cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
 cmake --build build/stage-check --target stage_vmd_test stage_inject -j
 ctest --test-dir build/stage-check --output-on-failure
-python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json build/stage-check/ning.rig2
+python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json build/stage-check/ning.rig2
 python3 tools/rig2/hand_atlas.py examples/rig2-hands/hand.json build/stage-check/hands.bin
 build/stage-check/stage_vmd_test \
   projects/tianyi_stage/wardrobe/tianyi_live.ems1 \

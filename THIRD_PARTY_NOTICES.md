@@ -27,7 +27,7 @@
 - **小悠 / 原生 EMS1 与标准 RIG2 舞台演示角色（`examples/rig2/xiaoyou/`、`examples/rig2/standard-pair.png`、`projects/tianyi_stage/wardrobe/tianyi_live.ems1`、`live_stage.bg`、`docs/images/stage-tianyi.gif`）**
   - 舞台演示角色素材（默认打包文件名为 `tianyi_live.ems1`），仅作非商业性技术演示。
 - **柠小柚 / RIG2 演示角色与共享手型（`examples/rig2/ningxiaoyou/`、`examples/rig2-hands/hands.png`、`docs/images/stage-ningxiaoyou.gif`、`docs/images/ningxiaoyou-concert.png`）**
-  - 按参考图生成并手工分层标注的 RIG2 / HND1 验证素材，含柠檬花服装图集 `citrus.png`，以及依据参考图生成的头部、服饰和表情图集（`vocal.png`、`reverse.png`、`rest.png`、`delight.png`、`garden.png` 等），仅作非商业性技术演示。
+  - 按参考图生成并手工分层标注的 RIG2 / HND1 验证素材，含头部、服饰、表情、薄翼、手型与背景图集（`costume.png`、`wing.png`、`palms.png`、`vocal.png`、`reverse.png`、`rest.png`、`delight.png`、`garden.png` 等），仅作非商业性技术演示。
   - 配套动作、表情轨和镜头由 `concert.py` 程序化编排，演示不含音乐。
 - **主机背景图（`projects/tianyi_stage/host/art/coast.png`、`rooftop.png`）**
   - 仅用于主机端互动舞台预览，不授予商业再分发权限。

@@ -18,8 +18,7 @@ CONCERT = EXAMPLES / 'ningxiaoyou' / 'concert.json'
 
 class ManifestTests(unittest.TestCase):
     def test_example_manifests(self):
-        for path in (CONCERT, CONCERT.with_name('citrus.json'),
-                     CONCERT.with_name('manifest.json'), EXAMPLES / 'xiaoyou' / 'manifest.json'):
+        for path in (CONCERT, EXAMPLES / 'xiaoyou' / 'manifest.json'):
             with self.subTest(path=path):
                 data = json.loads(path.read_bytes())
                 validate_manifest(data)
@@ -68,10 +67,10 @@ class TurnAlignmentTests(unittest.TestCase):
         np.testing.assert_array_equal(sample(), clean)
 
     def test_profile_cuts_in_example_models(self):
-        for name in ('xiaoyou', 'ningxiaoyou'):
+        for name, manifest in (('xiaoyou', 'manifest.json'), ('ningxiaoyou', 'concert.json')):
             with self.subTest(name=name), patch.object(
                     art, '_turn_offsets', wraps=art._turn_offsets) as capture:
-                bundle = compile_sheet(EXAMPLES / name / 'manifest.json')
+                bundle = compile_sheet(EXAMPLES / name / manifest)
                 heads, density, regions = capture.call_args.args
                 table = np.frombuffer(zlib.decompress(bundle[8:])[-1024:], np.int8).reshape(16, 2, 4, 4, 2)
                 nominal = art._compute_span_nominals([head[0] for head in heads])

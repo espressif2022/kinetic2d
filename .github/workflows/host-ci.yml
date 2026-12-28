@@ -97,19 +97,15 @@ jobs:
           cmake --build build/stage-check --target stage_vmd_test stage_inject stage_concert -j"$(nproc)"
           ctest --test-dir build/stage-check --output-on-failure
           python3 tools/rig2/registered_art.py \
-            examples/rig2/ningxiaoyou/manifest.json build/stage-check/ning.rig2
+            examples/rig2/ningxiaoyou/concert.json build/stage-check/concert.rig2
           python3 tools/rig2/hand_atlas.py \
             examples/rig2-hands/hand.json build/stage-check/hands.bin
           build/stage-check/stage_vmd_test \
             projects/tianyi_stage/wardrobe/tianyi_live.ems1 \
             projects/tianyi_vmd/main \
-            build/stage-check/ning.rig2 --expect-mouth --expect-blink
+            build/stage-check/concert.rig2 --expect-mouth --expect-blink \
+            --hand-atlas build/stage-check/hands.bin
           python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json build/stage-check/xiaoyou.rig2
-          python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/citrus.json build/stage-check/citrus.rig2
-          build/stage-check/stage_vmd_test build/stage-check/xiaoyou.rig2 \
-            projects/tianyi_vmd/main build/stage-check/citrus.rig2 \
-            --expect-mouth --expect-blink --hand-atlas build/stage-check/hands.bin
-          python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json build/stage-check/concert.rig2
           python3 tools/rig2/hand_atlas.py examples/rig2/ningxiaoyou/palms.json build/stage-check/palms.bin
           build/stage-check/stage_vmd_test build/stage-check/xiaoyou.rig2 \
             projects/tianyi_vmd/main build/stage-check/concert.rig2 \

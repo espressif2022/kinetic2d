@@ -9,7 +9,7 @@ python3 -m pip install -r tools/rig2/requirements.txt
 B="$PWD/build/stage-check"
 cmake -S projects/tianyi_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$B" --target stage_vmd_test -j
-python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json "$B/ning.rig2"
+python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json "$B/ning.rig2"
 "$B/stage_vmd_test" projects/tianyi_stage/wardrobe/tianyi_live.ems1 \
   projects/tianyi_vmd/main "$B/ning.rig2" --expect-mouth --expect-blink
 ```
@@ -26,7 +26,7 @@ python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json "$B
 
 ### RIG2 颈领和折肘
 
-参考工作区的 `examples/rig2/ningxiaoyou/manifest.json`。这两个布尔开关默认关闭，旧包沿用原先的绘制方式。需要支持这两个标志的播放器。
+参考工作区的 `examples/rig2/ningxiaoyou/concert.json`。这两个布尔开关默认关闭，旧包沿用原先的绘制方式。需要支持这两个标志的播放器。
 
 - `neck_mesh` 使用标志位 0x02。每个头图的 `anchor` 是旋转中心，`end` 是耳根下方、藏在下颌内的颈部上端。斜脸要沿下颌分离后发。衣领图的 `anchor` 沿用衣身的腰部支点，`end` 是领口中心。裁片要含上方一小段颈部皮肤和下方领缘。裁片宽度决定颈宽。上方皮肤供 2×3 网格采样，领缘分别投影为后领与前领。背发完全覆盖领口的视角可省略裁片。
 - `fold_elbows` 使用标志位 0x04。大角度折返时保留前臂投影方向，关节外弧复用肘部截面的纹理。只用于手臂，普通姿势和膝部保留原算法。
@@ -45,7 +45,7 @@ python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json "$B
 
 ### RIG2 局部五官与音频预览
 
-示例清单为 `examples/rig2/ningxiaoyou/manifest.json`，沿用 P1 的头部网格、发束、颈领和手臂。顶层 `face_palette` 开启标志 0x20。下列两段分别属于清单根和单个头图部件，坐标是本例的原图像素。
+示例清单为 `examples/rig2/ningxiaoyou/concert.json`，沿用 P1 的头部网格、发束、颈领和手臂。顶层 `face_palette` 开启标志 0x20。下列两段分别属于清单根和单个头图部件，坐标是本例的原图像素。
 
 ```json
 {"head_density":2,"face_palette":{"skin":"#ffe9e2","lash":"#48232a","lip":"#b45248"}}
@@ -68,7 +68,7 @@ python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json "$B
 3. 解包时只为相邻两个视角最大的局部区域分配像素缓存。一次动画步只更新一次视线、眨眼、触摸和唇形状态。渲染队列为两张头图分别保留贴片索引，沿用各自的纹理坐标和深度。旧版包不需要重编。
 4. 可选的 `head_density` 默认为 1。设为 2 时，编译器以双倍分辨率采样头部和五官，保持头部尺寸、颈部连接和转头位移不变。此选项不能与旧式正脸整图贴片 `expressions` 同用。
 5. 可选的 `rest_sheet` 提供普通闭眼和闭唇轮廓，`smile_sheet` 提供笑眼和微笑嘴型。图集必须和睁眼张嘴图使用相同布局，编译器只收录五官区域。单眼侧面请把嘴唇外侧透明区域纳入嘴框。每个方向可选择这套画稿或 `layered_face`。柠小柚的 `reverse.png` 用于发饰被遮住的一侧。
-6. 两套新版柠小柚要求播放器同时支持 0x100 和 0x200。0x100 在转头校正表之前增加 16 组小端 uint16 纹理索引，按普通和微笑排序，0xffff 表示缺省。0x200 表示头部 UV 与旋转中心采用双倍纹理坐标，颈部连接向量仍使用模型单位。升级时须同步更新固件和模型。
+6. 柠小柚「星光花园」要求播放器同时支持 0x100 和 0x200。0x100 在转头校正表之前增加 16 组小端 uint16 纹理索引，按普通和微笑排序，0xffff 表示缺省。0x200 表示头部 UV 与旋转中心采用双倍纹理坐标，颈部连接向量仍使用模型单位。升级时须同步更新固件和模型。
 7. 上方的 `stage_vmd_test` 使用固定姿势和模拟信号检查像素变化。换成自己的角色后，只在具备对应表情时传 `--expect-mouth` 和 `--expect-blink`。仍需人工复核闭眼残留和口型位置。
 
 ### 演唱会服装与发束
@@ -94,7 +94,7 @@ python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json "$B
 
 ### 可选的独立五官图集
 
-参考 `examples/rig2/ningxiaoyou/manifest.json`。沿用上一节的 `face_regions` 和 `face_palette`。在需要替换的视图声明 `"layered_face": true`，其余视图继续使用原来的标注或原画。图层按角色共享，眼睛按各自标注框缩放和镜像。默认提供画面左眼的图层，虹膜高光不镜像。
+可沿用上一节的 `face_regions` 和 `face_palette`。在需要替换的视图声明 `"layered_face": true`，其余视图继续使用原来的标注或原画。图层按角色共享，眼睛按各自标注框缩放和镜像。默认提供画面左眼的图层，虹膜高光不镜像。
 
 顶层 `face_layers` 把以下九个键映射到 `parts` 中的独立裁片。每个部件使用透明 RGBA，按现有图集方式填写 `sheet`、`rect`、`scale` 和 `anchor`。绑定以整个裁片的可见范围为准，每个方向至少保留 2 个纹素。出包复用 RIG2 纹理池，标志 0x40 在五官区域表后增加一个 16 位视角掩码和九个 16 位纹理索引，需要对应版本的播放器。
 
