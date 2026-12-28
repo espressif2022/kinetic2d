@@ -33,7 +33,7 @@ p{margin:18px 0 0}
 @media(max-width:760px){main{max-width:520px;padding:16px 0}section{display:block}aside{margin-top:16px}h1{font-size:19px}header small{display:none}header{margin-bottom:12px}h2{margin:14px 0 8px}#scenes button{height:72px;padding-top:36px}#mics svg{display:inline-block;vertical-align:middle;width:28px;height:28px;margin:0 4px 0 0}}
 </style>
 <main>
-<header><svg width="36" height="36" viewBox="0 0 36 36" fill="#99f1e4"><path d="M16 1Q17 16 32 18Q17 20 16 35Q14 20 0 18Q14 16 16 1"/><circle cx="30" cy="6" r="4" fill="#e5bbff"/></svg><h1>星夜现场</h1><small>LUO TIANYI　 /　120 BPM</small><button id="sound">♫ 开音乐</button><button id="play">暂停</button></header>
+<header><svg width="36" height="36" viewBox="0 0 36 36" fill="#99f1e4"><path d="M16 1Q17 16 32 18Q17 20 16 35Q14 20 0 18Q14 16 16 1"/><circle cx="30" cy="6" r="4" fill="#e5bbff"/></svg><h1>星夜现场</h1><small>XINGGE STAGE　 /　120 BPM</small><button id="sound">♫ 开节拍</button><button id="play">暂停</button></header>
 <section><div>
 <canvas width="480" height="480" aria-label="星歌互动舞台"></canvas>
 <footer><b>● 星歌</b><span id="now">准备登台</span><span id="queue"></span></footer>
@@ -45,10 +45,24 @@ p{margin:18px 0 0}
 <p>点头眨眼，点话筒换麦，点舞台两侧打招呼。<br>横拖转身，上滑抛麦，下滑谢幕。重复点演还有变奏。</p>
 </aside></section>
 </main>
-<audio loop></audio>
 <script>
-const $=s=>document.querySelector(s), canvas=$('canvas'),ctx=canvas.getContext('2d'),audio=$('audio')
-const track=fetch("/loop.mp3").then(r=>r.blob()).then(blob=>{audio.src=URL.createObjectURL(blob)})
+const $=s=>document.querySelector(s), canvas=$('canvas'),ctx=canvas.getContext('2d')
+let ac=null,beatTimer=null,step=0
+const notes=[261.63,329.63,392,523.25,392,329.63,293.66,440]
+function tick(){
+ if(!ac||ac.state!=='running')return
+ const now=ac.currentTime,k=step++
+ const kick=ac.createOscillator(),kg=ac.createGain()
+ if(k%2===0){
+  kick.frequency.setValueAtTime(140,now);kick.frequency.exponentialRampToValueAtTime(42,now+.12)
+  kg.gain.setValueAtTime(.22,now);kg.gain.exponentialRampToValueAtTime(.001,now+.16)
+  kick.connect(kg).connect(ac.destination);kick.start(now);kick.stop(now+.17)
+ }
+ const pad=ac.createOscillator(),pg=ac.createGain()
+ pad.type='triangle';pad.frequency.setValueAtTime(notes[k%notes.length],now)
+ pg.gain.setValueAtTime(.05,now);pg.gain.exponentialRampToValueAtTime(.001,now+.22)
+ pad.connect(pg).connect(ac.destination);pad.start(now);pad.stop(now+.23)
+}
 const names={mic_sing:'举麦轻唱',wave_sweep:'挥手',earpiece_listen:'侧耳听',heart_beam:'比心',chorus_cheer:'应援',encore_jump:'跳跃',side_stage_cruise:'侧步巡场',mic_toss_catch:'抛麦接麦',toss_360_catch:'旋身接麦',back_180_reveal:'回眸',chorus_star_jump:'星跳',drop_kick_save:'踢麦救场',twintail_sway:'轻摆',curtain_bow:'谢幕'}
 const label=a=>names[a.replace(/^idol_/,'')]||'准备登台'
 let scene=0,mic=-1,cue=0,gesture={},yaw=0,t=0,paused=false,music=false,start=null
@@ -62,11 +76,17 @@ bind('#mics',i=>mic=i)
 bind('#cues',i=>cue=i+1)
 mark('#scenes',0)
 async function sync(){
- await track
- $('#sound').textContent=music?'♫ 关音乐':'♫ 开音乐'
- if(paused||!music)return audio.pause()
- audio.currentTime=t%32
- audio.play().catch(()=>{if(!paused&&music)$('#sound').textContent='音乐未播放'})
+ $('#sound').textContent=music?'♫ 关节拍':'♫ 开节拍'
+ if(paused||!music){
+  if(beatTimer){clearInterval(beatTimer);beatTimer=null}
+  if(ac&&ac.state==='running')ac.suspend()
+  return
+ }
+ if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)()
+ try{
+  await ac.resume()
+  if(!beatTimer){tick();beatTimer=setInterval(tick,250)}
+ }catch{if(!paused&&music)$('#sound').textContent='节拍未播放'}
 }
 function toggle(){paused=!paused;$('#play').textContent=paused?'继续':'暂停';sync()}
 $('#play').onclick=toggle
@@ -111,7 +131,6 @@ async function frame(){
    mark('#mics',bits&255)
    $('#now').textContent=label(action)
    $('#queue').textContent=(bits>>8)!==(bits&255)?'待换 · '+mics[bits>>8]:next?'待演 · '+label(next):''
-   if(music&&audio.readyState>=3&&!audio.paused&&Math.abs(audio.currentTime-t%32)>.22)audio.currentTime=t%32
   }catch{ $('#now').textContent='等待本机连接';await new Promise(r=>setTimeout(r,800)) }
  }
  requestAnimationFrame(frame)

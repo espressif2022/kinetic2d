@@ -63,9 +63,9 @@ class Viewer(BaseHTTPRequestHandler):
         if url.path == '/':
             data = Path('host/studio.html').read_bytes()
             mime, status = 'text/html; charset=utf-8', ''
-        elif url.path in ("/loop.mp3", "/coast.png", "/rooftop.png"):
+        elif url.path in ("/coast.png", "/rooftop.png"):
             data = (Path("host/art") / url.path[1:]).read_bytes()
-            mime, status = ("audio/mpeg" if url.path.endswith(".mp3") else "image/png"), ""
+            mime, status = "image/png", ""
         elif url.path == '/frame':
             try:
                 data, status = studio.render(parse_qs(url.query, max_num_fields=10))

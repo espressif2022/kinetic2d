@@ -34,7 +34,7 @@ uint32_t sample_time(const Clip& clip, float phase) {
 
 namespace {
 #include "phrase_table.inc"
-constexpr const char *names[] = {"circulation","snow_magic","shake_it","fuwari"};
+constexpr const char *names[] = {"groove","sway","spark","starlight"};
 }
 
 unsigned DanceClock::next_random() {
@@ -90,9 +90,9 @@ DanceFrame DanceClock::sequence(MusicTime audio) {
         frame.bridge = 0;
         if (stage_cuts && !reset && blocks == 2 && start_block == 2) {
             if (last == 2 && boundary == 15 && bank == 3) {
-                frame.bridge = 1;  // Shake It 40 -> Fuwari 16
+                frame.bridge = 1;  // spark 40 -> starlight 16
             } else if (last == 3 && boundary == 19 && bank == 0) {
-                frame.bridge = 2;  // Fuwari 32 -> Circulation 8
+                frame.bridge = 2;  // starlight 32 -> groove 8
                 start_block = 1;
             }
         }

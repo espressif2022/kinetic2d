@@ -121,3 +121,17 @@ class TurnAlignmentTests(unittest.TestCase):
         delta[:, 1, 0] = -7
         grid[:3] += art._bound_turn_grid(grid, delta)
         self.assertTrue(np.all(np.diff(grid[..., 0], axis=1) > 0))
+
+
+class ProceduralStageMotionTests(unittest.TestCase):
+    def test_checked_in_motion_banks_match_procedural_generator(self):
+        from tools.rig2 import generate_stage_motion as gen
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            gen.generate(out, update_tables=False)
+            for name in ('dance.bin', 'extra.bin', 'fingers.bin', 'idle_vrma.bin'):
+                self.assertEqual(
+                    (out / name).read_bytes(),
+                    (gen.VMD_MAIN / name).read_bytes(),
+                    f'{name} diverged from tools/rig2/generate_stage_motion.py',
+                )
