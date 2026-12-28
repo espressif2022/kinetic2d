@@ -148,16 +148,21 @@ class K2dCli(unittest.TestCase):
 
     def test_stage_handoff_and_same_pose_density(self):
         with tempfile.TemporaryDirectory() as tmp:
-            archive, project = Path(tmp) / 'stage.k2d', Path(tmp) / 'fresh'
+            archive, project = Path(tmp) / 'model.k2d', Path(tmp) / 'fresh'
             original = self.payload(self.invoke(
                 'export', CONCERT, '--hands', CONCERT.with_name('palms.json'),
                 '--companion', CONCERT.parents[1] / 'xingge/manifest.json', '--out', archive), True)
+            self.assertEqual(original['scope'], 'model')
             self.assertEqual(original['inventory']['slots'], 16)
             self.assertEqual(original['inventory']['referenced_views'], 8)
             self.assertIn('native_role_switch', original['checks'])
+            with zipfile.ZipFile(archive) as z:
+                self.assertFalse(any(name.startswith('stage/') for name in z.namelist()))
             replay = self.payload(self.invoke('import', archive, '--out', project), True)
+            self.assertEqual(replay['scope'], 'model')
             self.assertIn('rebuild_identical', replay['checks'])
             self.assertEqual(original['runtime_sha256'], replay['runtime_sha256'])
+            self.assertFalse((project / 'stage').exists())
             for n in (1, 2):
                 png = Path(tmp) / f'body{n}.png'
                 result = self.payload(self.invoke('preview', project, '--profile', f'body{n}',
@@ -167,6 +172,21 @@ class K2dCli(unittest.TestCase):
                 self.assertGreater(role['face_cache_bytes'], 0)
             self.assertEqual(png.read_bytes(), (project / 'review/full.png').read_bytes())
             self.assertNotEqual(png.read_bytes(), (Path(tmp) / 'body1.png').read_bytes())
+            # Explicit --scope stage bundles motion banks and backdrop as a closed collection.
+            stage_arc, stage_proj = Path(tmp) / 'stage.k2d', Path(tmp) / 'closed'
+            self.payload(self.invoke('export', CONCERT, '--background',
+                                     ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg',
+                                     '--out', stage_arc), False)
+            staged = self.payload(self.invoke(
+                'export', CONCERT, '--scope', 'stage', '--out', stage_arc), True)
+            self.assertEqual(staged['scope'], 'stage')
+            with zipfile.ZipFile(stage_arc) as z:
+                self.assertIn('stage/dance.bin', z.namelist())
+                self.assertIn('stage/live_stage.bg', z.namelist())
+            staged_replay = self.payload(self.invoke('import', stage_arc, '--out', stage_proj), True)
+            self.assertEqual(staged_replay['scope'], 'stage')
+            self.assertIn('rebuild_identical', staged_replay['checks'])
+            self.assertTrue((stage_proj / 'stage/dance.bin').is_file())
             (project / 'source/rest.png').unlink()
             failed = self.payload(self.invoke('build', project, '--out', png), False)
             self.assertIn('rest.png', str(failed['diagnostics']))

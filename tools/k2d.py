@@ -145,6 +145,8 @@ def inspect(path, r):
             raise ValueError(f'Missing hand sheet: {sheet}')
     elif kind == 'stage_project':
         cfg = rig.configuration(path)
+        scope = cfg.get('scope', 'stage')
+        r['scope'] = scope
         entry = rig.local(path, cfg['entry'])
         r['inventory'] = rig.inventory(entry, json.loads(entry.read_bytes()))
         if 'companion' in cfg:
@@ -155,10 +157,13 @@ def inspect(path, r):
             sheet = json.loads(hands.read_bytes())['sheet']
             if not rig.local(hands.parent, sheet).is_file():
                 raise ValueError(f'Missing hand sheet: {sheet}')
-        for name in rig.BANKS:
-            if not rig.local(path, 'stage/' + name).is_file():
-                raise ValueError(f'Missing motion bank: {name}')
-        rig.stage.read_background(rig.local(path, 'stage/live_stage.bg'))
+        if scope == 'stage':
+            for name in rig.BANKS:
+                if not rig.local(path, 'stage/' + name).is_file():
+                    raise ValueError(f'Missing motion bank: {name}')
+            rig.stage.read_background(rig.local(path, 'stage/live_stage.bg'))
+        elif (path / 'stage').exists():
+            raise ValueError('Model-scoped project must not contain stage/ assets')
     elif kind == 'image':
         from quick_face import open_rgba_image
         r['dimensions'] = open_rgba_image(path).size
@@ -315,6 +320,7 @@ def run_stage(path, kind, args, r):
     primary = files['stage_primary.rig2']
     r['runtime_sha256'] = rig.digest(primary)
     r['profile'] = manifest['profile']
+    r['scope'] = manifest['scope']
     if args.command == 'pack':
         import register_avatar
         project = ROOT / 'projects/tianyi_stage'
@@ -369,12 +375,14 @@ def execute(args, r, work):
     if not math.isfinite(args.angle) or not 0 <= args.clip <= 65535:
         raise ValueError('Expected a finite angle and a clip index in 0..65535')
     if cmd == 'inspect':
-        if any((args.profile, args.hands, args.companion, args.background, args.recipe, args.anchors)):
+        if any((args.profile, args.hands, args.companion, args.background, args.stage_dir, args.scope, args.recipe, args.anchors)):
             raise ValueError('inspect checks the input as supplied. Use validate to test overrides.')
         r['skipped'].append('native_load')
         return
+    if args.scope and (cmd not in ('export', 'import') or r['route'] != 'rig2'):
+        raise ValueError('--scope is only valid for RIG2 export or import')
     if args.out and args.out.resolve() in {p.resolve() for p in
-            (path, args.recipe, args.hands, args.background, args.companion, args.font_file) if p}:
+            (path, args.recipe, args.hands, args.background, args.stage_dir, args.companion, args.font_file) if p}:
         raise ValueError('Output would overwrite the input')
     if cmd in ('preview', 'build', 'import', 'export', 'pack') and not args.out:
         raise ValueError(f'{cmd} requires --out')
@@ -396,8 +404,12 @@ def execute(args, r, work):
         raise ValueError('Import requires editable sources or a handoff archive')
     if cmd == 'pack' and r['route'] != 'rig2':
         raise ValueError('pack requires RIG2 stage input')
-    if r['route'] != 'rig2' and (args.profile or args.hands or args.background or args.companion):
+    if r['route'] != 'rig2' and (args.profile or args.hands or args.background or args.stage_dir or args.companion):
         raise ValueError('Stage options require RIG2 input')
+    if cmd == 'export' and r['route'] == 'rig2' and (args.background or args.stage_dir):
+        resolved_scope = args.scope or (rig.configuration(path).get('scope', 'stage') if kind == 'stage_project' else 'model')
+        if resolved_scope != 'stage':
+            raise ValueError('--background and --stage-dir require --scope stage when exporting')
     if kind != 'image' and (args.recipe or args.anchors):
         raise ValueError('Only an image accepts external calibration')
     if r['route'] != 'quick_face' and args.include_original:
@@ -405,7 +417,7 @@ def execute(args, r, work):
     if cmd == 'export' and kind not in ('image', 'quick_zip', 'quick_project', 'manifest', 'stage_project', 'scene', 'motion_project'):
         raise ValueError('Export requires editable sources')
     if kind in ('stage_zip', 'motion_zip'):
-        if cmd != 'import' or any((args.profile, args.companion, args.hands, args.background)):
+        if cmd != 'import' or any((args.profile, args.companion, args.hands, args.background, args.stage_dir, args.scope)):
             raise ValueError('Use import --out NEW_DIRECTORY without overrides')
         if args.out.exists():
             raise FileExistsError(f'Destination already exists: {args.out}')
@@ -419,13 +431,14 @@ def execute(args, r, work):
                     raise ValueError('Rebuild mismatch: avatar.ems1')
                 r['runtime_sha256'] = rig.digest(model.read_bytes())
             else:
-                files, _, _ = rig.stage_inputs(project, 'stage_project', args)
+                files, _, manifest = rig.stage_inputs(project, 'stage_project', args)
                 rig.probe(files, r)
                 for name in ('stage_primary.rig2', 'stage_role.rig2', 'hands.bin'):
                     ref = project / 'runtime' / name
                     if (name in files) != ref.exists() or (name in files and files[name] != ref.read_bytes()):
                         raise ValueError(f'Rebuild mismatch: {name}')
                 r['runtime_sha256'] = rig.digest(files['stage_primary.rig2'])
+                r['scope'] = manifest['scope']
             r['checks'].append('rebuild_identical')
             r['next'] = 'Edit the source manifest in the imported directory and build again.'
             project.rename(args.out)
@@ -474,10 +487,11 @@ def main():
     p = Parser(description=__doc__, allow_abbrev=False)
     p.add_argument('command', choices=('inspect', 'validate', 'build', 'preview', 'export', 'import', 'register', 'pack'))
     p.add_argument('input', type=Path)
-    for opt in ('out', 'recipe', 'hands', 'background', 'companion', 'font-file', 'base-assets'):
+    for opt in ('out', 'recipe', 'hands', 'background', 'stage-dir', 'companion', 'font-file', 'base-assets'):
         p.add_argument('--' + opt, type=Path)
     p.add_argument('--route', choices=sorted(set(ROUTES.values())))
     p.add_argument('--profile', choices=['source', 'body1', 'body2'])
+    p.add_argument('--scope', choices=['model', 'stage'])
     p.add_argument('--target', choices=['ems1', 'tianyi_stage', *SHOWCASES])
     p.add_argument('--anchors')
     p.add_argument('--ms', type=int, default=0)

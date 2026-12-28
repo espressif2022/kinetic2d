@@ -83,6 +83,8 @@ def configuration(directory):
         allowed.update(('profile', 'companion', 'hands', 'dependencies'))
         if doc.get('profile', 'source') not in ('source', 'body1', 'body2'):
             raise ValueError('project.json: invalid profile')
+        if doc.get('scope', 'stage') not in ('model', 'stage'):
+            raise ValueError('project.json: invalid scope')
     if doc.keys() - allowed:
         raise ValueError(f'project.json: unknown fields {sorted(doc.keys() - allowed)}')
     for key, prefix in [('entry', 'source'), ('companion', 'companion'), ('hands', 'hands')]:
@@ -94,9 +96,16 @@ def configuration(directory):
 
 
 def stage_inputs(path, kind, args):
-    """Build a closed collection. An imported project must never fall back to checkout assets."""
+    """Build stage runtime inputs and editable archive sources.
+
+    Model-scoped exports package only the user's own model, companion and hand
+    sources. Stage-scoped projects are closed collections and never fall back
+    to checkout stage assets.
+    """
     directory = path if kind == 'stage_project' else None
     cfg = configuration(directory) if directory else {}
+    project_scope = cfg.get('scope', 'stage') if directory else 'model'
+    export_scope = getattr(args, 'scope', None) or project_scope
     sources = {}
     if directory:
         path = local(directory, cfg['entry'])
@@ -110,7 +119,7 @@ def stage_inputs(path, kind, args):
     else:
         primary = model(path, density, sources, 'source/', args.out)
     files = {'stage_primary.rig2': primary}
-    manifest = dict(schema=SCHEMA, entry='source/' + path.name, profile=profile)
+    manifest = dict(schema=SCHEMA, entry='source/' + path.name, profile=profile, scope=export_scope)
     for field in ('companion', 'hands'):
         ref = getattr(args, field, None)
         if ref is None and field in cfg:
@@ -130,14 +139,20 @@ def stage_inputs(path, kind, args):
             sources[folder + ref.name] = ref.read_bytes()
             sources[folder + sheet] = local(ref.parent, sheet).read_bytes()
             files['hands.bin'] = compile_hands(ref)
-    banks = local(directory, 'stage') if directory else ROOT / 'projects/tianyi_vmd/main'
+    closed_stage = bool(directory and project_scope == 'stage')
+    stage_dir = getattr(args, 'stage_dir', None)
+    if closed_stage:
+        banks = local(directory, 'stage')
+        bg = args.background or local(directory, 'stage/live_stage.bg')
+    else:
+        banks = stage_dir or (ROOT / 'projects/tianyi_vmd/main')
+        bg = args.background or (ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg')
     for name in BANKS:
         files[name] = local(banks, name).read_bytes()
-    bg = args.background or (local(directory, 'stage/live_stage.bg') if directory else
-                             ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg')
     files['live_stage.bg'] = stage.read_background(bg)
-    for name in (*BANKS, 'live_stage.bg'):
-        sources['stage/' + name] = files[name]
+    if export_scope == 'stage':
+        for name in (*BANKS, 'live_stage.bg'):
+            sources['stage/' + name] = files[name]
     return files, sources, manifest
 
 
@@ -167,8 +182,8 @@ def archive(files, sources, manifest, png, report):
     import cv2
     import numpy
     manifest.update(compiler_sha256=digest((ROOT / 'tools/rig2/registered_art.py').read_bytes()),
-                    dependencies={'opencv': cv2.__version__, 'numpy': numpy.__version__},
-                    scope='stage')
+                    dependencies={'opencv': cv2.__version__, 'numpy': numpy.__version__})
+    manifest.setdefault('scope', 'model')
     return package(entries, manifest)
 
 
@@ -213,9 +228,12 @@ def unpack(path, directory):
             data = read_zip_member(z, name, limit)
             remaining -= len(data)
             dest.write_bytes(data)
-    hashes = configuration(directory)['sha256']
+    cfg = configuration(directory)
+    hashes = cfg['sha256']
     if not isinstance(hashes, dict) or set(hashes) != set(names) - {'project.json'}:
         raise ValueError('Project inventory mismatch')
+    if cfg.get('scope', 'stage') == 'model' and any(n.startswith('stage/') for n in names):
+        raise ValueError('Model-scoped project must not contain stage/ assets')
     for name, expected in hashes.items():
         if digest(local(directory, name).read_bytes()) != expected:
             raise ValueError(f'Project digest mismatch: {name}')
