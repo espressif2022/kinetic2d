@@ -352,7 +352,150 @@ def _lock_coverage_bytes(pool_entry):
     return bytes(rows)
 
 
-def _turn_offsets(heads, density=1):
+def _turn_mesh(image, pivot, density, angle):
+    """Match emit_reg_head_hair_mesh at neutral pitch, in model pixels."""
+    h, w = image.shape[:2]
+    y, x = np.mgrid[0:h:4j, 0:w:4j]
+    x, y = (x - pivot[0]) / density, (y - pivot[1]) / density
+    sy = np.sin(angle)
+    nx = np.clip(x / max(24, w * .45 / density), -1, 1)
+    ht = max(24, pivot[1] / density)
+    ny = np.clip((y + .42 * ht) / (.75 * ht), -1, 1)
+    t = np.clip((4 - y) / 32, 0, 1)
+    dome = np.maximum(0, 1 - .65 * nx**2 - .30 * ny**2)
+    x = x * np.cos(angle * .58) + sy * 15.5 * (dome * (.2 + .8*t*t*(3-2*t)) - .2 * (1 - .30*.56**2))
+    return np.stack((x, y), axis=2) * (1 + .05 * sy * nx[..., None])
+
+
+def _mesh_sample(image, mesh):
+    """Rasterize both views on the same canvas, retaining source UVs for refinement."""
+    h, w = image.shape[:2]
+    side = 192
+    uv = np.stack(np.mgrid[0:h:4j,0:w:4j][::-1],axis=2)
+    mapping = np.full((side,side,2),-2,np.float32)
+    for j in range(3):
+        for i in range(3):
+            for tri in ((0,1,3),(0,3,2)):
+                pts = mesh[j:j+2,i:i+2].reshape(4,2)[list(tri)].astype('f')
+                tex = uv[j:j+2,i:i+2].reshape(4,2)[list(tri)].astype('f')
+                m = cv2.getAffineTransform(pts,tex)
+                lo = np.maximum(0,np.floor(pts.min(0)).astype(int))
+                hi = np.minimum(side,np.ceil(pts.max(0)).astype(int)+1)
+                if np.any(hi <= lo):
+                    continue
+                yy, xx = np.mgrid[lo[1]:hi[1], lo[0]:hi[0]]
+                q = np.stack((xx,yy,np.ones_like(xx)),axis=2) @ m.T
+                ok = ((q>=tex.min(0)) & (q<=tex.max(0))).all(axis=2)
+                a = q[:,:,0]*3/w-i
+                b = q[:,:,1]*3/h-j
+                ok &= (a>=b) if tri[1]==1 else (a<b)
+                mapping[yy[ok],xx[ok]] = q[ok]
+    sample = cv2.remap(image,mapping,None,cv2.INTER_LINEAR)
+    gray = cv2.cvtColor(sample,cv2.COLOR_BGRA2GRAY)
+    return gray, mapping
+
+
+def _grid_weights(uv, shape):
+    """Barycentric weights for the player's 4x4 mesh and top-left to bottom-right diagonal."""
+    h, w = shape[:2]
+    x, y = np.clip(uv * (3 / w, 3 / h), 0, 3).T
+    i, j = np.minimum(x.astype(int), 2), np.minimum(y.astype(int), 2)
+    x, y = x - i, y - j
+    rows = np.arange(len(uv))
+    v = 4*j + i
+    weights = np.zeros((len(uv), 16), np.float32)
+    weights[rows, v] = 1 - np.maximum(x, y)
+    weights[rows, v + np.where(x >= y, 1, 4)] = np.abs(x-y)
+    weights[rows, v + 5] = np.minimum(x, y)
+    return weights
+
+
+def _face_weights(regions, shape, yaw):
+    # Sort after mirroring. At a two-eye/profile cut only the near eye survives.
+    eyes = sorted((p for p in regions[:2] if p[2] > 0), key=lambda p: p[0])
+    labels = ('right',) if len(eyes) == 1 and yaw < 0 else ('left', 'right')
+    marks = dict(zip(labels, eyes))
+    if regions[2, 2] > 0:
+        marks['mouth'] = regions[2]
+    return {name: _grid_weights(p[None, :2], shape)[0] for name, p in marks.items()
+            if 0 <= p[0] < shape[1] and 0 <= p[1] < shape[0]}
+
+
+def _bound_turn_grid(mesh, delta):
+    """Keep a small or narrow head from folding as the correction fades in."""
+    def triangles(g):
+        dx = np.diff(g, axis=1)
+        dy = np.diff(g, axis=0)
+        return np.stack((np.vstack((dx[:-1], dx[1:])),
+                         np.vstack((dy[:, 1:], dy[:, :-1]))), axis=-2).reshape(-1, 2, 2)
+
+    # Bound the change of each triangle's local transform, including the fixed neck row.
+    base = triangles(mesh)
+    if np.any(np.linalg.det(base) <= 0):
+        return np.zeros_like(delta)
+    change = triangles(np.pad(delta, ((0, 1), (0, 0), (0, 0))))
+    strain = np.linalg.norm(np.linalg.solve(base, change), axis=(-2, -1)).max()
+    return delta * (.55 / max(.55, strain))
+
+
+def _fit_turn_faces(offsets, meshes, marks, factor, pair):
+    """Jointly align visible landmarks and artwork at the single-face switch."""
+    shared = [name for name in marks[0] if name in marks[1]]
+    if not shared:
+        return
+    weights = [np.stack([side[name] for name in shared]).astype(float) for side in marks]
+    centers = [w @ mesh.reshape(16, 2) / factor for w, mesh in zip(weights, meshes)]
+    target = (centers[0] + centers[1]) * .5
+
+    # Two sets of 12 movable vertices, XY interleaved. Keep flow as a soft
+    # prior, penalize local stretch, and pull matching features to their midpoint.
+    basis = np.eye(16).reshape(4, 4, 16)
+    edges = np.concatenate([np.diff(basis, axis=k).reshape(-1, 16) for k in (0, 1)])[:, :12]
+    prior = np.eye(12) + edges.T @ edges
+    reg = np.zeros((48, 48))
+    rhs = np.zeros(48)
+    # Weights assume 110 px artwork on a 192 px canvas and grayscale in [0, 1].
+    feature_weight = 80.
+    for k in range(2):
+        a = weights[k][:, :12]
+        flow = offsets[k, :3].reshape(12, 2) / 16.
+        idx = slice(k*24, (k+1)*24)
+        reg[idx, idx] = np.kron(prior + feature_weight * a.T @ a, np.eye(2))
+        rhs[idx] = (flow + feature_weight * a.T @ (target - centers[k])).ravel()
+
+    # Landmark-only fitting can make the outer contour jump. Refine from coarse
+    # to fine with the grayscale residual and its derivatives on both meshes.
+    delta = np.clip(np.linalg.solve(reg, rhs), -7, 7)
+    image_weight = 10.
+    for blur in (1.6, 1.2, .8, .6):
+        frames, maps = [], []
+        for k, (_, image, _) in enumerate(pair):
+            mesh = meshes[k].copy()
+            mesh[:3] += factor * delta.reshape(2, 3, 4, 2)[k]
+            gray, uv = _mesh_sample(image, mesh)
+            frames.append(cv2.GaussianBlur(gray.astype('f') / 255, (0, 0), blur))
+            maps.append(uv)
+        residual = frames[0] - frames[1]
+        mask = np.abs(residual) > .01
+        jac = np.zeros((mask.sum(), 2, 12, 2), np.float32)
+        for k, (_, image, _) in enumerate(pair):
+            uv = maps[k][mask]
+            w = _grid_weights(uv, image.shape)[:, :12]
+            w[uv[:, 0] < 0] = 0
+            dy, dx = np.gradient(frames[k])
+            grad = np.stack((dx[mask], dy[mask]), axis=1)
+            jac[:, k] = w[:, :, None] * grad[:, None, :] * factor * (1-2*k)
+        jac = jac.reshape(-1, 48)
+        step = np.linalg.solve(reg + image_weight * (jac.T @ jac),
+                               rhs - reg @ delta + image_weight * (jac.T @ residual[mask]))
+        delta = np.clip(delta + np.clip(step, -2, 2), -7, 7)
+
+    offsets[:, 3] = 0  # The player never displaces the neck row.
+    for k, grid in enumerate(delta.reshape(2, 3, 4, 2)):
+        offsets[k, :3] = np.rint(_bound_turn_grid(meshes[k] / factor, grid) * 16)
+
+
+def _turn_offsets(heads, density=1, regions=None):
     """Estimate local correspondence on the source sheets, once at pack time.
     Fit both directions to the renderer's existing 4x4 grid, in pivot space.
     """
@@ -371,42 +514,11 @@ def _turn_offsets(heads, density=1):
         # neutral pitch. Use the same diagonal for each triangle as the C
         # renderer. Neither these samples nor optical flow run on the MCU.
         frames, meshes = [], []
-        side = 192
         factor = 110 * density / max(max(p[1].shape[:2]) for p in pair)
         for (_, image, pivot), angle in zip(pair, centers):
-            h,w = image.shape[:2]
-            y,x = np.mgrid[0:h:4j,0:w:4j]
-            x,y = (x-pivot[0])/density,(y-pivot[1])/density
-            sy = np.sin(angle)
-            nx = np.clip(x/max(24,w*.45/density),-1,1)
-            ht = max(24,pivot[1]/density)
-            ny = np.clip((y+.42*ht)/(.75*ht),-1,1)
-            t = np.clip((4-y)/32,0,1)
-            dome = np.maximum(0,1-.65*nx**2-.30*ny**2)
-            x = x*np.cos(angle*.58)+sy*15.5*(dome*(.2+.8*t*t*(3-2*t))-.2*(1-.30*.56**2))
-            mesh = np.stack((x,y),axis=2)*(1+.05*sy*nx[...,None])*factor+[96,143]
+            mesh = _turn_mesh(image, pivot, density, angle) * factor + [96, 143]
             meshes.append(mesh)
-            uv = np.stack(np.mgrid[0:h:4j,0:w:4j][::-1],axis=2)
-            mapping = np.full((side,side,2),-2,np.float32)
-            for j in range(3):
-                for i in range(3):
-                    for tri in ((0,1,3),(0,3,2)):
-                        pts = mesh[j:j+2,i:i+2].reshape(4,2)[list(tri)].astype('f')
-                        tex = uv[j:j+2,i:i+2].reshape(4,2)[list(tri)].astype('f')
-                        m = cv2.getAffineTransform(pts,tex)
-                        lo = np.maximum(0,np.floor(pts.min(0)).astype(int))
-                        hi = np.minimum(side,np.ceil(pts.max(0)).astype(int)+1)
-                        if np.any(hi <= lo):
-                            continue
-                        yy, xx = np.mgrid[lo[1]:hi[1], lo[0]:hi[0]]
-                        q = np.stack((xx,yy,np.ones_like(xx)),axis=2) @ m.T
-                        ok = ((q>=tex.min(0)) & (q<=tex.max(0))).all(axis=2)
-                        a = q[:,:,0]*3/w-i
-                        b = q[:,:,1]*3/h-j
-                        ok &= (a>=b) if tri[1]==1 else (a<b)
-                        mapping[yy[ok],xx[ok]] = q[ok]
-            sample = cv2.remap(image,mapping,None,cv2.INTER_LINEAR)
-            gray = cv2.cvtColor(sample,cv2.COLOR_BGRA2GRAY)
+            gray, _ = _mesh_sample(image, mesh)
             frames.append(gray)
         # Robust local flow drives each mesh toward the common midpoint.
         # Store bounded signed Q4 displacements, never blended face pixels.
@@ -416,13 +528,18 @@ def _turn_offsets(heads, density=1):
             for j in range(4):
                 for i in range(4):
                     u,v = np.rint(meshes[k][j,i]).astype(int)
-                    if not (0 <= u < side and 0 <= v < side):
+                    if not (0 <= u < a.shape[1] and 0 <= v < a.shape[0]):
                         continue
                     patch = np.s_[max(v-16,0):v+17,max(u-16,0):u+17]
                     vectors = flow[patch][a[patch]>35]
                     if len(vectors)>24:
                         delta = np.median(vectors,axis=0)/factor
                         result[edge,k,j,i] = np.rint(np.clip(delta*.5,-7,7)*16)
+        if regions is not None:
+            yaw = math.remainder((edge + .5) * math.pi / 8, 2 * math.pi)
+            marks = [_face_weights(regions[i], heads[i][1].shape, yaw)
+                     for i in (edge, (edge + 1) % 16)]
+            _fit_turn_faces(result[edge], meshes, marks, factor, pair)
     return result.tobytes()
 
 
@@ -717,7 +834,12 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
     if wing_pair is not None:
         payload.write(struct.pack('<H4f', wing_id, *pivot, *mount))
     if align_turns:
-        payload.write(_turn_offsets(heads, head_density))
+        regions = None
+        if face_data is not None:
+            # Face boxes use untrimmed texels, the turn mesh uses trimmed sprite UVs.
+            regions = np.frombuffer(face_data, '<f4', offset=12).reshape(16, 3, 4).copy()
+            regions[:, :, :2] -= np.array([pool[i][:2] for i in head_ids])[:, None, :]
+        payload.write(_turn_offsets(heads, head_density, regions))
     raw = payload.getvalue()
     compressed = zlib.compress(raw, level=9)
     return b'RIG2' + struct.pack('<I', len(raw)) + compressed
