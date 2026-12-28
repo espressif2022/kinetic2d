@@ -1,4 +1,5 @@
 #include "demo.h"
+#include "dance_clock.h"
 #include "stage_assets.h"
 extern "C" size_t demo_face_cache_bytes(void);
 #include "stage_fx.h"
@@ -181,6 +182,31 @@ int main(int argc, char **argv) {
 
     stage_vmd_init(0);
     assert(stage_vmd_bank_index() == 0);
+    // Check the actual library selector across seeds and simulated render rates.
+    for (unsigned seed = 1; seed <= 16; ++seed) {
+        for (int samples : {8, 20}) {
+            DanceClock clock(true, seed);
+            unsigned previous = 4;
+            for (int i = 0; i <= 48*samples; ++i) {
+                float beat = float(i)/samples;
+                bool fast = beat >= 18 && beat < 34;
+                float level = i == 7*samples ? 1.f : .12f;
+                auto pose = clock.update({0, 1, beat, level, fast ? 144.f : 96.f}, 0);
+                unsigned selected = pose.ms/20000;
+                if (i && i%(8*samples)) assert(selected == previous);
+                if (beat < 24 || beat >= 40) assert(selected == 1 || selected == 3);
+                if (beat >= 24 && beat < 34) assert(selected == 0 || selected == 2);
+                previous = selected;
+            }
+            assert(clock.update({2, 2, 0, .1f, 90, true}, 0).ms/20000 == 2);
+            auto resumed = clock.update({2, 2, 8, .1f, 90}, 0);
+            assert(resumed.ms/20000 == 1 || resumed.ms/20000 == 3);
+            DanceClock energy(true, seed);
+            auto first = energy.update({1, 1, 0, .85f, 120}, 0).ms/20000;
+            auto next = energy.update({1, 1, 8, .85f, 120}, 0).ms/20000;
+            assert((first == 2 && next == 0) || (first == 0 && next == 2));
+        }
+    }
 
     /* 1. Verify rhythm + vocal formant detection on stereo 48 kHz PCM. */
     stage_rhythm_t r;
@@ -228,6 +254,9 @@ int main(int argc, char **argv) {
     printf("vmd_test primary %s vocal diff pixels=%zu\n", primary_rig ? "RIG2" : "EMS1", mouth_diff);
     if (!primary_rig || expect_mouth) assert(mouth_diff > 15);
 
+    // First selection is automatic. Request a known bank before testing manual cycling.
+    stage_vmd_init(3);
+    stage_vmd_next_bank();
     /* 3. Verify 4-bank cycling & distinct dance frames. */
     uint16_t bank_hashes[4][480 * 480 / 480];
     for (unsigned bank = 0; bank < 4; ++bank) {

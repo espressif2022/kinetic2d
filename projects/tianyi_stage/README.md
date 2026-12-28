@@ -64,3 +64,9 @@ python3 mosaico.py iris system-update \
 ### 主机资源验证
 
 设备构建在写入 assets.bin 前会用本机 CMake、原生 C/C++ 编译器和 zlib 开发库构建并运行加载探针。请在构建机上安装这些依赖（Debian 或 Ubuntu 可安装 build-essential、cmake、zlib1g-dev）。探针使用独立的 build/stage-pack-check-native 目录，清理交叉工具链变量后运行。验证失败时保留已有资源包。
+
+### 蓝牙自动选舞
+
+蓝牙播放时根据估计 BPM、近一拍的能量和约十二拍的能量基线选择舞段。轻缓时在 sway 和 starlight 间选取，常规段加入 groove，快节奏或能量上升时优先使用 groove 和 spark。每段为 8 或 16 拍，长段在第 8 拍检查强度变化，切换时考虑动作衔接，避免连续重复同一舞库。
+
+点击切舞会立即选择下一舞库，8 拍后自动选舞继续。曲名更新不打断动作。蓝牙持续传输静音约 1.5 秒后回到待机，有声后重新起舞。桌面陪伴模式仍保持待机。该逻辑基于音频特征，不识别歌曲流派或歌词。

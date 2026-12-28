@@ -326,7 +326,7 @@ static void poll_bt_status(stage_app_t *self) {
 
     const bool conn_changed = (st.connected != self->bt_was_connected);
     const bool title_changed = (st.title[0] != '\0' && strcmp(st.title, self->bt_last_title) != 0);
-    if (title_changed) stage_vmd_next_bank();
+    // Metadata may arrive mid-phrase. Only explicit gestures force a bank change.
     if (conn_changed || title_changed) {
         self->bt_was_connected = st.connected;
         snprintf(self->bt_last_title, sizeof(self->bt_last_title), "%s", st.title);
@@ -1330,6 +1330,7 @@ void stage_app_run(stage_app_t *app) {
     app->fps_window_start_us = prev_us;
     app->last_touch_us = prev_us;
     int64_t perf_log_us = prev_us;
+    int64_t last_sound_us = 0;
 
     for (;;) {
         const int64_t now_us = esp_timer_get_time();
@@ -1357,6 +1358,8 @@ void stage_app_run(stage_app_t *app) {
 
             const float clock_s = (float)(now_us % 600000000LL) * 1e-6f;
             const unsigned mode = app->prefs.value[STAGE_PREF_MODE];
+            if (!app->bt_is_playing || mode == 2) last_sound_us = 0;
+            else if (raw_lvl > .025f) last_sound_us = now_us;
             bool running = false;
             float period_blocks = 50.0f;
             float beat_target = -1.0f;
@@ -1371,7 +1374,8 @@ void stage_app_run(stage_app_t *app) {
                 running = false;
             } else if (app->bt_is_playing) {
                 app->free_start_us = 0;
-                running = stage_audio_ready(&app->audio);
+                running = stage_audio_ready(&app->audio) && last_sound_us != 0 &&
+                          now_us - last_sound_us < 1500000;
                 period_blocks = stage_audio_period_blocks(&app->audio);
                 beat_target = (float)stage_audio_beat_index(&app->audio) + stage_audio_beat_phase(&app->audio);
                 vocal = clampf_val((float)stage_audio_vocal_level(&app->audio) * (1.4f / 255.0f), 0.0f, 1.0f);

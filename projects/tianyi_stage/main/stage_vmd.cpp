@@ -22,6 +22,7 @@ unsigned g_track = 0;
 unsigned g_generation = 1;
 float g_beat_accum = 0.0f;
 bool g_was_running = false;
+bool g_manual = false;
 float g_pause_s = 0;
 unsigned g_entry_generation = 0;
 int64_t g_start_us = 0;
@@ -32,6 +33,7 @@ extern "C" void stage_vmd_init(uint32_t seed) {
 #if !defined(ESP_PLATFORM) || defined(CONFIG_TIANYI_STAGE_CORRECTIONS)
     g_clock.enable_stage_cuts();
 #endif
+    g_manual = false;
     g_track = seed & 3u;
     g_generation = 1u;
     g_beat_accum = 0.0f;
@@ -43,6 +45,7 @@ extern "C" void stage_vmd_init(uint32_t seed) {
 }
 
 extern "C" void stage_vmd_next_bank(void) {
+    g_manual = true;
     g_track = (g_track + 1u) & 3u;
     ++g_generation;
 }
@@ -91,7 +94,8 @@ extern "C" float stage_vmd_step(bool running, float period_blocks, float beat_ta
     g_pause_s = running ? 0.f : fminf(1.f, g_pause_s + fminf(dt_s, .06f));
     g_was_running = running;
 
-    const MusicTime mt{g_track, g_generation, g_beat_accum, energy, bpm};
+    const MusicTime mt{g_track, g_generation, g_beat_accum, energy, bpm, g_manual};
+    if (running) g_manual = false;
     const uint32_t elapsed_ms = (uint32_t)((now_us - g_start_us) / 1000LL);
     const DanceFrame pose = g_clock.update(mt, elapsed_ms);
 

@@ -7,6 +7,7 @@ struct MusicTime {
     float beat;
     float energy;
     float bpm;
+    bool manual = false;
 };
 
 struct DanceFrame {
@@ -30,7 +31,7 @@ private:
     unsigned next_random();
     DanceFrame sequence(MusicTime audio);
     unsigned bank=0, start_block=0, blocks=0, outgoing=0, recent=0;
-    float level=0, average=0;
+    float level=0, average=0, tempo=120, last_beat=0, entry_strength=0;
     int clip = -1;
     int cooldown = 0;
     float begin = 0;
