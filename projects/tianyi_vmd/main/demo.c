@@ -1152,6 +1152,8 @@ static bool unpack_rig2_payload(uint8_t *buf, size_t len, RegisteredArt *out) {
     fill_reg_profile_fields(&out->profile, vals);
     if (!validate_reg_profile(&out->profile) || num_sprites == 0 || num_sprites > 1024)
         return false;
+    // Keep in sync with rig_info() in the stage packer.
+    if (flags & ~0x1fffu) return false;
     out->prebaked = (flags & 0x80u) != 0;
     out->hair_locks = (flags & 1u) != 0;
     out->neck_mesh = (flags & 2u) != 0;

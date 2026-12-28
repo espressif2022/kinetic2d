@@ -1,6 +1,6 @@
 # Kinetic2D 命令行
 
-在仓库根目录使用 Python 3.10+、CMake、C/C++ 编译器和 zlib 开发库。建议用独立虚拟环境安装依赖。EMS1 实帧预览和场景导出使用 rig_frame。舞台原生检查会按需构建到 build/stage-pack-check。
+在仓库根目录使用 Python 3.10+、CMake、C/C++ 编译器和 zlib 开发库。建议用独立虚拟环境安装依赖。EMS1 实帧预览和场景导出使用 rig_frame。舞台原生检查会按需构建到 build/stage-pack-check-native。
 
 ```sh
 python3 -m pip install -r tools/quick_face/requirements.txt -r tools/rig2/requirements.txt

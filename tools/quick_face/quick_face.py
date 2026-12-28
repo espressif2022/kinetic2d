@@ -1587,13 +1587,11 @@ def export_project(pid, include_original=False):
 
 def read_project(source):
     """Consume only calibration and pixels. Never extract paths or run embedded scene code."""
+    from release_io import read_zip_member
     try:
         with zipfile.ZipFile(source) as archive:
             def read(name, limit):
-                info = archive.getinfo(name)
-                if info.file_size > limit or archive.namelist().count(name) != 1:
-                    raise ValueError(f'Invalid size or duplicate {name}')
-                return archive.read(info)
+                return read_zip_member(archive, name, limit)
             preset = json.loads(read('recipe.json', 8 << 20))
             recipe.settings(preset)
             name = 'original.png' if 'original.png' in archive.namelist() else 'source.png'

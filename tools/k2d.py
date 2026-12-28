@@ -19,7 +19,7 @@ TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
 sys.path[:0] = [str(TOOLS / 'quick_face'), str(TOOLS / 'rig2'), str(ROOT)]
 from catalog_release import check_header
-from release_io import atomic_write
+from release_io import atomic_write, read_zip_member
 import k2d_stage as rig
 
 ROUTES = {'image': 'quick_face', 'quick_zip': 'quick_face', 'quick_project': 'quick_face', 'recipe': 'quick_face',
@@ -45,7 +45,7 @@ def classify(path):
             if 'project.json' in z.namelist():
                 if z.getinfo('project.json').file_size > 1 << 20:
                     raise ValueError('Oversized project.json')
-                schema = json.loads(z.read('project.json'))['schema']
+                schema = json.loads(read_zip_member(z, 'project.json', 1 << 20))['schema']
                 return {rig.SCHEMA: 'stage_zip', rig.MOTION: 'motion_zip'}[schema]
             if {'recipe.json', 'source.png', 'meta.json'} <= set(z.namelist()):
                 return 'quick_zip'

@@ -25,3 +25,19 @@ def atomic_write(output: Path, data: bytes):
         staged = Path(tmp) / output.name
         staged.write_bytes(data)
         staged.replace(output)
+
+
+def read_zip_member(archive, name, limit):
+    """Bound reads as well as checking declared sizes for project imports."""
+    info = archive.getinfo(name)
+    if info.file_size > limit or archive.namelist().count(name) != 1:
+        raise ValueError(f'Invalid size or duplicate {name}')
+    data = bytearray()
+    with archive.open(info) as stream:
+        while chunk := stream.read(min(65536, limit + 1 - len(data))):
+            data.extend(chunk)
+            if len(data) > limit:
+                raise ValueError(f'Uncompressed member exceeds limit: {name}')
+    if len(data) != info.file_size:
+        raise ValueError(f'Incorrect size for {name}')
+    return bytes(data)

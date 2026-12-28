@@ -165,7 +165,7 @@ int main(int argc, char **argv) {
             FILE *out = fopen("frame.rgb565", "wb");
             if (!out || fwrite(frame, sizeof(frame), 1, out) != 1 || fclose(out)) return 1;
         }
-        printf("%zu %zu\n", primary_cache, second_cache);
+        printf("K2D_CACHE {\"primary\":%zu,\"secondary\":%zu}\n", primary_cache, second_cache);
         return 0;
     }
 

@@ -117,7 +117,7 @@ def _commit(staged, directory, names):
             if (backup / name).exists():
                 (backup / name).replace(directory / name)
             else:
-                (directory / name).unlink()
+                (directory / name).unlink(missing_ok=True)
         journal.unlink()
         raise
 

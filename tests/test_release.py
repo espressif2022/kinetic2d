@@ -21,6 +21,48 @@ BUILDER = ROOT / 'projects/.xiaozhi_dafeiyu/scripts/build_default_assets.py'
 
 
 class Release(unittest.TestCase):
+    def test_probe_environment_and_diagnostics(self):
+        with patch.dict('os.environ', CC='cross-gcc', CXX='cross-g++', CMAKE_TOOLCHAIN_FILE='cross'):
+            stage._host_run([sys.executable, '-c',
+                             'import os; assert not {"CC","CXX","CMAKE_TOOLCHAIN_FILE"} & os.environ.keys()'],
+                            'host')
+        with self.assertRaises(ValueError) as error:
+            stage._host_run([sys.executable, '-c',
+                             'import sys; print("trace"); sys.exit("failure detail")'], 'host')
+        self.assertIn('failure detail', str(error.exception))
+        self.assertIn('trace', str(error.exception))
+
+    def test_native_flags_and_mixed_cache(self):
+        import k2d_stage as rig
+        from tools.rig2.registered_art import compile_sheet
+        model = compile_sheet(ROOT / 'examples/rig2/ningxiaoyou/concert.json')
+        files = {name: (ROOT / 'projects/tianyi_vmd/main' / name).read_bytes() for name in rig.BANKS}
+        files['stage_role.rig2'] = model
+        single, _ = stage.validate_stage(files)
+        self.assertGreater(single['stage_role.rig2'], 0)
+        files['tianyi_live.ems1'] = (ROOT / 'projects/tianyi_stage/wardrobe/tianyi_live.ems1').read_bytes()
+        mixed, _ = stage.validate_stage(files)
+        result = dict(checks=[], budget={})
+        rig.record_budget(files, result, mixed)
+        self.assertEqual(result['budget']['roles']['stage_role.rig2']['face_cache_bytes'],
+                         single['stage_role.rig2'])
+        raw = bytearray(zlib.decompress(model[8:]))
+        raw[77] |= 0x20  # unassigned flag 0x2000, no extra payload
+        files['stage_role.rig2'] = model[:8] + zlib.compress(raw)
+        with self.assertRaisesRegex(ValueError, 'Native stage loader'):
+            stage.validate_stage(files)
+
+    def test_zip_read_limit(self):
+        import io
+        from unittest.mock import MagicMock
+        from release_io import read_zip_member
+        archive = MagicMock()
+        archive.namelist.return_value = ['source.png']
+        archive.getinfo.return_value.file_size = 1
+        archive.open.return_value = io.BytesIO(b'12345')
+        with self.assertRaisesRegex(ValueError, 'exceeds limit'):
+            read_zip_member(archive, 'source.png', 4)
+
     def setUp(self):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)

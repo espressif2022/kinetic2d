@@ -60,3 +60,7 @@ python3 mosaico.py iris system-update \
 ```
 
 更多 RIG2 分层规范与示例请参考 [examples/rig2/README.md](../../examples/rig2/README.md)、[examples/rig2-hands/README.md](../../examples/rig2-hands/README.md) 与 [tools/rig2/registered_art.md](../../tools/rig2/registered_art.md)。角色与舞台演示资产仅用于非商业技术演示，详见 [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)。
+
+### 主机资源验证
+
+设备构建在写入 assets.bin 前会用本机 CMake、原生 C/C++ 编译器和 zlib 开发库构建并运行加载探针。请在构建机上安装这些依赖（Debian 或 Ubuntu 可安装 build-essential、cmake、zlib1g-dev）。探针使用独立的 build/stage-pack-check-native 目录，清理交叉工具链变量后运行。验证失败时保留已有资源包。

@@ -2,6 +2,8 @@
 """Pack the standalone Tianyi Live Stage Bluetooth speaker assets.bin."""
 
 import argparse
+import json
+import os
 from pathlib import Path
 import struct
 import sys
@@ -136,15 +138,31 @@ def rig_info(data, path):
                 body_density=2 if flags & 0x400 else 1, head_density=2 if flags & 0x200 else 1)
 
 
+def _host_run(command, label, cwd=None):
+    env = os.environ.copy()
+    for key in ("CC", "CXX", "CPP", "AR", "AS", "LD", "CFLAGS", "CXXFLAGS", "CPPFLAGS",
+                "LDFLAGS", "CMAKE_TOOLCHAIN_FILE", "CMAKE_PREFIX_PATH", "CMAKE_GENERATOR",
+                "CMAKE_GENERATOR_PLATFORM", "CMAKE_GENERATOR_TOOLSET", "CMAKE_SYSROOT"):
+        env.pop(key, None)
+    try:
+        result = subprocess.run(command, cwd=cwd, env=env, capture_output=True,
+                                text=True, errors="replace", timeout=180)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError(f"{label}: {exc}") from exc
+    if result.returncode:
+        raise ValueError(f"{label} (exit {result.returncode})\n{result.stderr}\n{result.stdout}")
+    return result.stdout
+
+
 def validate_stage(files, *, preview=False, ms=0):
     """Exercise the actual primary, secondary, motion and hand loaders together."""
     host = ROOT / "projects/tianyi_stage/host"
-    build = ROOT / "build/stage-pack-check"
+    build = ROOT / "build/stage-pack-check-native"
     build.mkdir(exist_ok=True, parents=True)
     with directory_lock(build):
         for args in (["-S", host, "-B", build, "-DCMAKE_BUILD_TYPE=Release"],
                      ["--build", build, "--target", "stage_vmd_test", "-j4"]):
-            subprocess.run(["cmake", *args], check=True, stdout=subprocess.DEVNULL)
+            _host_run(["cmake", *args], "Host probe build failed (requires native C/C++ and zlib)")
     primary = next(n for n in ("stage_primary.rig2", "tianyi_live.ems1", "stage_role.rig2")
                    if n in files)
     with tempfile.TemporaryDirectory() as tmp:
@@ -154,16 +172,26 @@ def validate_stage(files, *, preview=False, ms=0):
                 raise ValueError(f"Invalid stage filename: {name}")
             (work / name).write_bytes(data)
         secondary = "stage_role.rig2"
+        dual = secondary in files and secondary != primary
         command = [build / "stage_vmd_test", primary, work, "--preview" if preview else "--check-pack",
-                   secondary if secondary in files and secondary != primary else "-",
+                   secondary if dual else "-",
                    "hands.bin" if "hands.bin" in files else "-"]
         if preview:
             command.append(str(ms))
-        result = subprocess.run(command, cwd=work, stdout=subprocess.PIPE)
-        if result.returncode:
-            raise ValueError(f"Native stage loader rejected {primary} or accompanying assets")
-        primary_bytes, second_bytes = map(int, result.stdout.splitlines()[-1].split())
-        return (primary_bytes, second_bytes), (work / 'frame.rgb565').read_bytes() if preview else None
+        output = _host_run(command, f"Native stage loader rejected {primary} or accompanying assets", work)
+        records = [line.removeprefix("K2D_CACHE ") for line in output.splitlines()
+                   if line.startswith("K2D_CACHE ")]
+        try:
+            record, = records
+            data = json.loads(record)
+            caches = {primary: data["primary"]}
+            if dual:
+                caches[secondary] = data["secondary"]
+            if any(type(v) is not int or v < 0 for v in caches.values()):
+                raise ValueError("Invalid cache size")
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid native stage cache report: {output}") from exc
+        return caches, (work / 'frame.rgb565').read_bytes() if preview else None
 
 
 def read_background(bg):

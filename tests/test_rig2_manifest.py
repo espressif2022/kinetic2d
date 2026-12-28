@@ -53,6 +53,20 @@ class ManifestTests(unittest.TestCase):
 
 
 class TurnAlignmentTests(unittest.TestCase):
+    def test_transparent_rgb_does_not_change_alignment_samples(self):
+        image = np.zeros((32, 32, 4), dtype=np.uint8)
+        image[8:24, 8:24] = (80, 120, 200, 180)
+        mesh = np.stack(np.mgrid[0:32:4j, 0:32:4j][::-1], axis=2)
+
+        def sample():
+            (pixels, _), _, _ = art.sprite(image, dict(rect=[0, 0, 32, 32], anchor=[16, 16]))
+            return art._mesh_sample(pixels, mesh)[0]
+
+        clean = sample()
+        self.assertTrue(clean.any())
+        image[image[:, :, 3] == 0, :3] = 255
+        np.testing.assert_array_equal(sample(), clean)
+
     def test_profile_cuts_in_example_models(self):
         for name in ('xingge', 'ningxiaoyou'):
             with self.subTest(name=name), patch.object(

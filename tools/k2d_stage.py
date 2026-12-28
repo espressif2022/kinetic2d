@@ -6,6 +6,7 @@ from pathlib import Path
 import zipfile
 
 from projects.tianyi_stage.scripts import pack_assets as stage
+from release_io import read_zip_member
 
 ROOT = Path(__file__).resolve().parents[1]
 BANKS = ('dance.bin', 'extra.bin', 'fingers.bin', 'idle_vrma.bin')
@@ -143,10 +144,10 @@ def stage_inputs(path, kind, args):
 def record_budget(files, result, caches):
     result['budget']['roles'] = {
         name: stage.rig_info(data, name) for name, data in files.items() if name.endswith('.rig2')}
-    for role, size in zip(result['budget']['roles'].values(), caches):
-        role['face_cache_bytes'] = size
+    for name, role in result['budget']['roles'].items():
+        role['face_cache_bytes'] = caches[name]
     result['checks'].append('native_stage_load')
-    if 'stage_role.rig2' in files:
+    if len(caches) > 1:
         result['checks'].append('native_role_switch')
 
 
@@ -204,10 +205,14 @@ def unpack(path, directory):
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
         check_inventory(names, sum(i.file_size for i in z.infolist()))
+        remaining = 128 << 20
         for name in names:
             dest = local(directory, name)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(z.read(name))
+            limit = min(remaining, 1 << 20) if name == 'project.json' else remaining
+            data = read_zip_member(z, name, limit)
+            remaining -= len(data)
+            dest.write_bytes(data)
     hashes = configuration(directory)['sha256']
     if not isinstance(hashes, dict) or set(hashes) != set(names) - {'project.json'}:
         raise ValueError('Project inventory mismatch')
