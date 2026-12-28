@@ -5,14 +5,14 @@ description: 在 Kinetic2D 中编译、预览和主机验证多角度 RIG2 角�
 
 # RIG2 舞台角色检查
 
-从 Kinetic2D 仓库根目录执行。按 [命令行手册](../../../docs/cli.md) 安装依赖。结合 [模型规范](../../../tools/rig2/registered_art.md) 和 [手型规范](../../../examples/rig2-hands/README.md) 核对目标工程。下面以柠小柚和星歌为例。
+从 Kinetic2D 仓库根目录执行。按 [命令行手册](../../../docs/cli.md) 安装依赖。结合 [模型规范](../../../tools/rig2/registered_art.md) 和 [手型规范](../../../examples/rig2-hands/README.md) 核对目标工程。下面以柠小柚和小悠为例。
 
 ```sh
 M=examples/rig2/ningxiaoyou
 B=build/rig2-review
 python3 tools/k2d.py inspect "$M/concert.json" --json
 python3 tools/k2d.py export "$M/concert.json" --hands "$M/palms.json" \
-  --companion examples/rig2/xingge/manifest.json --out "$B/show.k2d"
+  --companion examples/rig2/xiaoyou/manifest.json --out "$B/show.k2d"
 python3 tools/k2d.py import "$B/show.k2d" --out "$B/fresh"
 python3 tools/k2d.py validate "$B/fresh" --target tianyi_stage
 for profile in body1 body2; do

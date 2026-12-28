@@ -151,7 +151,7 @@ class K2dCli(unittest.TestCase):
             archive, project = Path(tmp) / 'model.k2d', Path(tmp) / 'fresh'
             original = self.payload(self.invoke(
                 'export', CONCERT, '--hands', CONCERT.with_name('palms.json'),
-                '--companion', CONCERT.parents[1] / 'xingge/manifest.json', '--out', archive), True)
+                '--companion', CONCERT.parents[1] / 'xiaoyou/manifest.json', '--out', archive), True)
             self.assertEqual(original['scope'], 'model')
             self.assertEqual(original['inventory']['slots'], 16)
             self.assertEqual(original['inventory']['referenced_views'], 8)

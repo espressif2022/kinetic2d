@@ -24,8 +24,8 @@
 
 以下蓝牙双歌姬舞台演示角色素材与预览动图**不适用**代码部分的 Apache-2.0 协议，仅随工程用于非商业性技术演示，严禁商业使用或再分发：
 
-- **星歌 / 原生 EMS1 与标准 RIG2 舞台演示角色（`examples/rig2/xingge/`、`examples/rig2/standard-pair.png`、`projects/tianyi_stage/wardrobe/tianyi_live.ems1`、`live_stage.bg`、`docs/images/stage-tianyi.gif`）**
-  - 仅用于验证 16 视角 2.5D 舞台与蓝牙节拍舞蹈链路，后续计划替换为仓库原创角色。
+- **小悠 / 原生 EMS1 与标准 RIG2 舞台演示角色（`examples/rig2/xiaoyou/`、`examples/rig2/standard-pair.png`、`projects/tianyi_stage/wardrobe/tianyi_live.ems1`、`live_stage.bg`、`docs/images/stage-tianyi.gif`）**
+  - 基于原舞台人物素材改绘头发、眼睛和发饰，保留服装与骨架。仅用于非商业技术演示。为兼容已有构建，默认模型保留 tianyi_live.ems1 文件名。
 - **柠小柚 / RIG2 演示角色与共享手型（`examples/rig2/ningxiaoyou/`、`examples/rig2-hands/hands.png`、`docs/images/stage-ningxiaoyou.gif`、`docs/images/ningxiaoyou-concert.png`）**
   - 按参考图生成并手工分层标注的 RIG2 / HND1 验证素材，含柠檬花服装图集 `citrus.png`，以及依据参考图生成的头部、服饰和表情图集（`vocal.png`、`reverse.png`、`rest.png`、`delight.png`、`garden.png` 等），仅作非商业性技术演示。
   - 配套动作、表情轨和镜头由 `concert.py` 程序化编排，演示不含音乐。

@@ -112,16 +112,16 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repository includes a **2.5D skeletal stage pipeline** (`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`) built on `emote_motion`. It drives full-body dances and lip-sync from pre-packed VMD/VRMA motion banks and live Bluetooth A2DP beat/vocal analysis. Both previews below are rendered by the same native C player on the same dance bank:
 
-| Xingge · Native EMS1 | Ningxiaoyou · Canonical RIG2 |
+| Xiaoyou · Native EMS1 | Ningxiaoyou · Canonical RIG2 |
 | :---: | :---: |
-| ![Xingge dancing, singing and turning on the live stage](docs/images/stage-tianyi.gif) | ![Ningxiaoyou concert preview rendered on the host](docs/images/stage-ningxiaoyou.gif) |
+| ![Xiaoyou dancing, singing and turning on the live stage](docs/images/stage-tianyi.gif) | ![Ningxiaoyou concert preview rendered on the host](docs/images/stage-ningxiaoyou.gif) |
 | Legacy 16-view native EMS1 example with twin-tail physics and vowel patches | Pre-baked layered PNG RIG2 + shared HND1 hand poses |
 
 Stage character art and offline motion banks are for non-commercial technical demonstrations only; the native EMS1 demo role is slated to be replaced with an original character. [Asset notices](THIRD_PARTY_NOTICES.md)
 
 [Ningxiaoyou’s concert example](examples/rig2/README.md#concert) includes the layered model, hand poses and stage, with a fixed full-body shot and a moving camera.
 
-Both performers can also use the [canonical RIG2 pipeline](examples/rig2/README.md#双-rig2-舞台) with the Xingge atlas and Ningxiaoyou’s new citrus dress.
+Both performers can also use the [canonical RIG2 pipeline](examples/rig2/README.md#双-rig2-舞台) with the Xiaoyou atlas and Ningxiaoyou’s new citrus dress.
 
 The stage switches live between both formats. See [Bluetooth stage build notes](projects/tianyi_stage/README.md), [RIG2 examples](examples/rig2/README.md), [shared HND1 hand poses](examples/rig2-hands/README.md), and [RIG2 packaging notes](tools/rig2/registered_art.md).
 

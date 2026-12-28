@@ -53,7 +53,7 @@ python3 tools/k2d.py preview build/tide --angle 90 --clip 0 --ms 300 --out build
 ```sh
 M=examples/rig2/ningxiaoyou
 python3 tools/k2d.py export "$M/concert.json" --hands "$M/palms.json" \
-  --companion examples/rig2/xingge/manifest.json --out build/show.k2d
+  --companion examples/rig2/xiaoyou/manifest.json --out build/show.k2d
 python3 tools/k2d.py import build/show.k2d --out build/show
 python3 tools/k2d.py validate build/show --target tianyi_stage
 for profile in body1 body2; do

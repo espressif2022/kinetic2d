@@ -22,7 +22,7 @@ Do NOT assume a single license covers the whole tree.
 
 3. Third-party character art & stage demo assets (NON-COMMERCIAL ONLY)
    - dafeiyu_native.ems1 (CC BY-NC-SA 4.0) and third-party stage character art
-     (tianyi_live.ems1, examples/rig2/xingge/, examples/rig2/ningxiaoyou/,
+     (tianyi_live.ems1, examples/rig2/xiaoyou/, examples/rig2/ningxiaoyou/,
      examples/rig2-hands/hands.png, live_stage.bg and host backdrop PNGs)
      are NOT covered by Apache-2.0 or MIT.
    - See THIRD_PARTY_NOTICES.md for required attributions and restrictions.

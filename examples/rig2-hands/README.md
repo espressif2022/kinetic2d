@@ -4,7 +4,7 @@
 
 ## 本机验证
 
-在仓库根目录执行。需要 CMake、C/C++ 编译器、zlib 和 Python 3。以下命令将手型编译为 HND1，加载原生星歌和 RIG2 柠小柚，并用同一套手型测试角色切换。
+在仓库根目录执行。需要 CMake、C/C++ 编译器、zlib 和 Python 3。以下命令将手型编译为 HND1，加载原生小悠和 RIG2 柠小柚，并用同一套手型测试角色切换。
 
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt

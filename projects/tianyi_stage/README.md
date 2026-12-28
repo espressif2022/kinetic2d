@@ -1,16 +1,16 @@
 # 蓝牙双歌姬舞台（Live Stage · 2.5D 骨骼）
 
-ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP 音箱链路与实时节拍/人声共振峰分析，由 `projects/tianyi_vmd/main/demo.c` 播放离线 VMD/VRMA 舞蹈与待机动作，在 480 × 480 圆屏上同时支持原生 16 视角 EMS1 演示角色（星歌）与规范化 **RIG2** 角色（柠小柚）实时切换。
+ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP 音箱链路与实时节拍/人声共振峰分析，由 `projects/tianyi_vmd/main/demo.c` 播放离线 VMD/VRMA 舞蹈与待机动作，在 480 × 480 圆屏上同时支持原生 16 视角 EMS1 演示角色（小悠）与规范化 **RIG2** 角色（柠小柚）实时切换。
 
-| 星歌 · 原生 EMS1 | 柠小柚 · 规范化 RIG2 |
+| 小悠 · 原生 EMS1 | 柠小柚 · 规范化 RIG2 |
 | :---: | :---: |
-| ![星歌舞台预览](../../docs/images/stage-tianyi.gif) | ![柠小柚舞台预览](../../docs/images/stage-ningxiaoyou.gif) |
+| ![小悠舞台预览](../../docs/images/stage-tianyi.gif) | ![柠小柚舞台预览](../../docs/images/stage-ningxiaoyou.gif) |
 
 [柠小柚「星光花园」](../../examples/rig2/README.md#concert)提供主机演唱会样片和板端组合构建命令。可用 `TIANYI_STAGE_BACKGROUND` 指定 480 × 480 RGB565 的 ZBG1 背景，清空该选项即可恢复默认背景。
 
 ## 两个标准角色
 
-[双 RIG2 示例](../../examples/rig2/README.md#双-rig2-舞台)提供星歌和柠小柚「柠檬花」的分层图集、重编及切换验证命令。配置 `TIANYI_PRIMARY_ROLE` 可以用标准 RIG2 替代原生主角色，配置 `TIANYI_SECOND_ROLE` 增加第二位角色。以下默认构建保留原有 EMS1 路径。
+[双 RIG2 示例](../../examples/rig2/README.md#双-rig2-舞台)提供小悠和柠小柚「柠檬花」的分层图集、重编及切换验证命令。配置 `TIANYI_PRIMARY_ROLE` 可以用标准 RIG2 替代原生主角色，配置 `TIANYI_SECOND_ROLE` 增加第二位角色。以下默认构建保留原有 EMS1 路径。
 
 ## 主机回归验证
 
