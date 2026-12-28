@@ -114,3 +114,7 @@ python3 tools/quick_face/register_avatar.py my_avatar_portrait.ems1 \
 ## 6. 回归与审片
 
 Host CI 检查十个示例的眼区和嘴区是否有预期的亮度变化，待机结束时是否回正。每次运行还会生成 `portrait-review` 归档。解压后打开 `index.html` 查看栗禾重编结果和内置胸像。区域变化检查不能判断眼皮形状是否自然，仍需查看实帧。
+
+### 动作配方的覆盖顺序
+
+`head_y_gain` 和 `roll_gain` 作用于所有含对应轨道的动作。`lean` 只替换指定动作的 `body_lean` 轨道，缺失时新增一条。其余动作保留内置侧摆。旧配方同时使用增益和局部侧摆时，重编后请复查其他动作的幅度。

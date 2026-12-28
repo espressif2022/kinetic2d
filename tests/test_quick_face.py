@@ -555,5 +555,27 @@ class QuickFaceServerSecurityTest(unittest.TestCase):
             self.assertTrue(any('sha256 mismatch' in p for p in problems))
 
 
+class MotionRecipeTest(unittest.TestCase):
+    def test_local_lean_preserves_global_gains(self):
+        import recipe
+        actions = quick_face._standard_actions()
+        scene = dict(actions=actions, node_bindings=[], portrait_mouth={})
+        changes = {'happy': .03, 'idle': .02}
+        cfg = recipe.settings(dict(lean=changes, roll_gain=2, head_y_gain=.5))
+        expected = [(key, key[1] * cfg[track['channel'] + '_gain'])
+                    for action in actions if action['id'] not in changes
+                    for track in action['tracks'] if track['channel'] in ('roll', 'head_y')
+                    for key in track['keys'] if key[1]]
+        self.assertTrue(expected)
+        recipe.apply_motion(scene, cfg)
+        for key, value in expected:
+            self.assertEqual(key[1], value)
+        for action in actions:
+            if action['id'] in changes:
+                tracks = [t for t in action['tracks'] if t['channel'] == 'body_lean']
+                self.assertEqual(len(tracks), 1)
+                self.assertEqual(tracks[0]['keys'][1][1], changes[action['id']])
+
+
 if __name__ == '__main__':
     unittest.main()

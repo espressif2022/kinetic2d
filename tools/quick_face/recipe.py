@@ -52,14 +52,13 @@ def apply_motion(scene, cfg):
     if lean and not scene['portrait_mouth'].get('torso'):
         bindings.append(dict(node='stage', attr='rot', channel='body_lean', scale=1, bias=0))
     for action in scene['actions']:
-        if lean and action['id'] not in lean:
-            continue
         for track in action['tracks']:
             gain = cfg.get(track['channel'] + '_gain', 1)
             if gain != 1:
                 for key in track['keys']:
                     key[1] *= gain
-        if lean:
+        if action['id'] in lean:
+            action['tracks'] = [track for track in action['tracks'] if track['channel'] != 'body_lean']
             t = action['duration_ms']
             amount = lean[action['id']]
             action['tracks'].append(dict(channel='body_lean', interpolation='smooth', keys=[
