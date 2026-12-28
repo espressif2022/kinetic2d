@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>柠小柚 · 转身与发束对比</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0d12;--panel:#12151d;--line:#252a36;--muted:#8b92a2;--text:#f2f4f8;--lime:#c8f36a;--cyan:#72d6d0;--hot:#ff8fbd;--radius:16px;font-family:Inter,"SF Pro Display","Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif}
+
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% -22%,#22283a 0,#11141c 35%,var(--bg) 75%);color:var(--text);min-height:100vh}
+button,input{font:inherit}
+button{color:inherit}
+.app{width:min(1480px,100%);margin:auto;padding:24px clamp(14px,3.1vw,44px) 30px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:13px}
+.mark{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(140deg,#d6ff85,#7de0bd);color:#11170d;font-weight:900;font-size:19px;box-shadow:0 5px 28px #b4f26b22}
+.eyebrow{font-size:10px;letter-spacing:.16em;color:var(--muted);text-transform:uppercase}
+.brand h1{font-size:17px;margin:3px 0 0;letter-spacing:.01em}
+.session{display:flex;align-items:center;gap:8px;font-size:11px;color:#adb4c2;border:1px solid var(--line);background:#11151d;border-radius:999px;padding:8px 12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--lime);box-shadow:0 0 10px #c8f36a88}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:18px;align-items:start}
+.stage-card,.side-card,.transport{border:1px solid var(--line);background:linear-gradient(160deg,#171b25,#11141b 75%);border-radius:var(--radius);box-shadow:0 20px 55px #0003}
+.stage-card{padding:14px}
+.stagehead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 2px 12px}
+.stage-title{font-weight:650;font-size:13px}
+.stage-sub{font-size:11px;color:var(--muted);margin-top:4px}
+.view-toggle{display:flex;padding:3px;border:1px solid var(--line);background:#0b0e14;border-radius:10px}
+.view-toggle button{border:0;background:transparent;color:var(--muted);font-size:11px;padding:7px 10px;border-radius:7px;cursor:pointer}
+.view-toggle button.active{background:#272d3a;color:#fff}
+.compare{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:2px;overflow:hidden;border-radius:11px;background:#080a0e;aspect-ratio:2 / 1;isolation:isolate}
+.pane{position:relative;min-width:0;overflow:hidden;background:radial-gradient(ellipse at 50% 54%,#222633,#0d1016 72%)}
+.pane canvas{display:block;width:100%;height:100%;object-fit:contain}
+.pane:first-child{border-radius:10px 0 0 10px}
+.pane:last-child{border-radius:0 10px 10px 0}
+.pane-name{position:absolute;left:12px;top:12px;z-index:2;padding:7px 9px;border:1px solid #ffffff20;background:#10131bd9;backdrop-filter:blur(8px);border-radius:8px;font-size:10px;letter-spacing:.02em;pointer-events:none}
+.pane-name b{font-weight:650}
+.pane:first-child .pane-name{color:var(--cyan)}
+.pane:last-child .pane-name{color:var(--lime)}
+.pane-name small{color:#aab1c0;margin-left:7px;font-size:9px}
+.divider{position:absolute;z-index:2;top:0;bottom:0;left:50%;width:1px;background:#ffffff22;pointer-events:none}
+.empty{position:absolute;z-index:1;inset:0;display:grid;place-items:center;text-align:center;padding:15px;background:#0a0d13d9;transition:opacity .18s}
+.empty.hidden{display:none}
+.empty-box{max-width:380px}
+.empty-icon{font-size:22px;color:var(--lime);margin-bottom:10px}
+.empty-title{font-size:13px;font-weight:650}
+.empty-copy{font-size:11px;line-height:1.7;color:var(--muted);margin:7px 0 14px}
+.pick{border:1px solid #ffffff24;background:#252b39;border-radius:8px;padding:8px 12px;font-size:11px;cursor:pointer}
+.pick:hover{background:#30384a}
+.zoom-info{position:absolute;right:11px;top:12px;background:#11141bd9;border:1px solid #ffffff20;border-radius:7px;padding:6px 8px;color:#ced3de;font-size:9px;z-index:3;pointer-events:none;display:none}
+.compare.crop .zoom-info{display:block}
+.under{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 3px 0;color:var(--muted);font-size:10px}
+.under strong{color:#d9dde6;font-weight:550}
+.legend{display:flex;gap:13px}
+.legend span{display:flex;align-items:center;gap:6px}
+.swatch{width:6px;height:6px;border-radius:50%;background:var(--cyan)}
+.swatch.r{background:var(--lime)}
+.side-card{padding:16px}
+.side-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:13px}
+.side-heading h2{font-size:12px;margin:0;font-weight:650}
+.tiny{font-size:9px;color:var(--muted);letter-spacing:.05em}
+.clips{display:grid;gap:7px}
+.clip{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:10px;border:1px solid transparent;background:#0e1118;border-radius:10px;cursor:pointer}
+.clip:hover{border-color:#383f50}
+.clip.active{background:#202632;border-color:#414a5d}
+.clip-index{font-size:9px;letter-spacing:.08em;color:var(--muted);width:20px}
+.clip-copy{min-width:0;flex:1}
+.clip-title{font-size:11px;font-weight:600}
+.clip-desc{font-size:9px;color:var(--muted);margin-top:3px}
+.clip-state{width:6px;height:6px;border-radius:50%;background:#4d5360}
+.clip.active .clip-state{background:var(--lime);box-shadow:0 0 9px #c8f36a88}
+.side-rule{height:1px;background:var(--line);margin:16px 0 13px}
+.side-meta{display:grid;gap:9px}
+.meta-row{display:flex;justify-content:space-between;font-size:10px;color:var(--muted)}
+.meta-row b{font-size:10px;color:#d9deea;font-weight:550}
+.transport{margin-top:15px;padding:13px 15px 14px}
+.timeline-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+.time{font-variant-numeric:tabular-nums;font-size:10px;color:#d5d9e2;min-width:65px}
+.time.end{text-align:right;color:var(--muted)}
+input[type=range]{width:100%;height:18px;appearance:none;background:transparent;cursor:pointer;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:linear-gradient(90deg,var(--lime) var(--progress,0%),#343a48 var(--progress,0%));border-radius:3px}
+input[type=range]::-moz-range-track{height:3px;background:#343a48;border-radius:3px}
+input[type=range]::-moz-range-progress{height:3px;background:var(--lime);border-radius:3px}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:11px;height:11px;margin-top:-4px;border-radius:50%;background:#e4ffac;border:2px solid #1c2514;box-shadow:0 0 0 3px #c8f36a25}
+input[type=range]::-moz-range-thumb{width:8px;height:8px;border-radius:50%;background:#e4ffac;border:2px solid #1c2514}
+.controls{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:11px}
+.control-group{display:flex;align-items:center;gap:6px}
+.ctrl{display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:34px;padding:0 10px;border:1px solid #2d3340;background:#191e28;border-radius:9px;font-size:10px;cursor:pointer;color:#d9deea;white-space:nowrap}
+.ctrl:hover{background:#252c39;border-color:#424a5b}
+.ctrl.icon{width:35px;padding:0;font-size:13px}
+.ctrl.primary{background:#d2f77b;border-color:#d2f77b;color:#141a0d;font-weight:700;min-width:77px}
+.ctrl.primary:hover{background:#e1ff9e}
+.select{min-height:34px;border:1px solid #2d3340;background:#191e28;color:#d9deea;border-radius:9px;padding:0 9px;font-size:10px}
+.frame-readout{font-variant-numeric:tabular-nums;font-size:10px;color:var(--muted);min-width:62px;text-align:right}
+.foot{display:flex;justify-content:space-between;gap:14px;padding:13px 4px 0;color:#6f7788;font-size:9px;line-height:1.5}
+.keys{white-space:nowrap}
+.key{display:inline-block;padding:2px 5px;border:1px solid #333946;border-radius:4px;color:#afb6c4;margin:0 2px}
+.file-input{display:none}
+.status{color:#9199aa}
+.status.bad{color:#ffb0bf}
+.crop-note{color:#8b92a2}
+
+@media(max-width:850px){.layout{grid-template-columns:minmax(0,1fr)}
+.side-card{display:grid;grid-template-columns:1fr auto;gap:0 18px}
+.side-heading{grid-column:1/-1}
+.clips{grid-template-columns:repeat(3,1fr)}
+.clip{padding:9px 7px;gap:5px}
+.clip-index{width:auto}
+.side-rule{display:none}
+.side-meta{align-self:center;min-width:150px}
+}
+
+@media(max-width:560px){.app{padding:14px 10px 20px}
+.topbar{margin:0 3px 14px}
+.brand h1{font-size:14px}
+.session{font-size:9px;padding:7px 9px}
+.mark{width:36px;height:36px}
+.stage-card{padding:8px;border-radius:13px}
+.stagehead{margin:1px 2px 9px}
+.stage-title{font-size:12px}
+.stage-sub{font-size:9px}
+.view-toggle button{padding:6px 8px;font-size:10px}
+.compare{border-radius:8px}
+.pane-name{left:6px;top:7px;padding:5px 6px;font-size:9px}
+.pane-name small{display:none}
+.zoom-info{right:6px;top:7px;font-size:8px;padding:4px 5px}
+.under{font-size:9px;padding-top:9px}
+.legend{gap:8px}
+.side-card{display:block;padding:11px;border-radius:13px}
+.clips{gap:5px}
+.clip{padding:8px 5px;gap:4px;flex-wrap:wrap;align-content:center;min-height:52px}
+.clip-index{display:none}
+.clip-title{font-size:10px}
+.clip-desc{font-size:8px;white-space:nowrap}
+.clip-state{margin-left:auto}
+.side-meta{display:none}
+.transport{padding:11px 10px;margin-top:10px}
+.timeline-row{gap:7px}
+.time{font-size:9px;min-width:48px}
+.controls{gap:5px}
+.control-group{gap:4px}
+.ctrl{min-height:32px;padding:0 7px;font-size:9px}
+.ctrl.icon{width:31px}
+.ctrl.primary{min-width:65px}
+.select{min-height:32px;padding:0 5px;font-size:9px}
+.frame-readout{min-width:50px;font-size:9px}
+.foot{font-size:8px;flex-wrap:wrap}
+.keys{display:none}
+}
+
+.app{max-width:1370px}
+.layout>*{min-width:0}
+
+.pane{min-height:0}
+
+.pane canvas{position:absolute;inset:0}
+
+.clip-title,.clip-desc{display:block}
+
+.stage-title,.clip-title,.side-heading h2{font-size:14px}
+
+.clip-desc,.tiny,.stage-sub,.time,.under,.frame-readout,.ctrl,.select,.foot{font-size:12px}
+
+.notes{grid-column:1/-1}
+
+.notes h3{font-size:13px;margin:18px 0 10px}
+
+.notes p{margin:0 0 16px;color:#cad2df;font-size:13px;line-height:1.8}
+
+.notes button{cursor:pointer;width:100%;border-radius:9px;padding:10px 7px;text-align:center;color:var(--lime);background:#c8f36a09;border:1px solid #c8f36a33;font-size:12px}
+
+.notes button:hover{background:#c8f36a19}
+
+.notes small{margin-top:9px;display:block;color:#9ba6b6;font-size:11px;line-height:1.6}
+
+@media(max-width:850px){.side-card{display:block}
+.notes p{margin-bottom:9px}
+.clip-title{font-size:12px}
+.clip-desc,.foot,.time,.frame-readout,.ctrl,.tiny,.select,.under{font-size:10px}
+}
+
+@media(max-width:560px){.stage-sub,.tiny,.clip-state,.session{display:none}
+.clip{justify-content:center;text-align:center}
+.clip-title{white-space:nowrap;font-size:11px}
+.clip-desc{font-size:9px}
+.pane-name{left:4px;top:4px;padding:3px 4px}
+.controls{flex-wrap:wrap}
+.legend{gap:6px}
+.status{font-size:9px}
+.notes h3{margin:12px 0 4px}
+}
+
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="topbar">
+    <div class="brand"><div class="mark">柚</div><div><div class="eyebrow">KINETIC2D &nbsp; / &nbsp; HOST REVIEW</div><h1>柠小柚 · 星光花园</h1></div></div>
+    <div class="session"><i class="dot"></i> 2.5D 转身实验</div>
+  </header>
+  <div class="layout">
+    <section>
+      <div class="stage-card">
+        <div class="stagehead"><div><div class="stage-title" id="takeTitle">左右转身</div><div class="stage-sub">同一套 2D 原画 · 同一动作与镜头</div></div>
+          <div class="view-toggle" role="group" aria-label="画面视图"><button data-view="full">全画面</button><button class="active" data-view="crop">局部放大</button></div>
+        </div>
+        <div class="compare crop" id="compare">
+          <div class="pane"><canvas id="leftCanvas" aria-label="原版 RIG2"></canvas><div class="pane-name"><b>原版</b><small>RIG2</small></div></div>
+          <div class="pane"><canvas id="rightCanvas" aria-label="实验版"></canvas><div class="pane-name"><b>实验版</b><small>HOST</small></div></div>
+          <div class="divider"></div>
+          <div class="empty" id="empty"><div class="empty-box"><div class="empty-icon">◉</div><div class="empty-title">等待片段载入</div><div class="empty-copy">将 turn.mp4、idle.mp4、dance.mp4 放在此页旁边。<br>画面为 960×480，左侧原版，右侧实验版。</div><button class="pick" id="pickBtn">选择当前片段</button></div></div>
+        </div>
+        <div class="under"><div class="legend"><span><i class="swatch"></i><strong>左 · 原版 RIG2</strong></span><span><i class="swatch r"></i><strong>右 · 实验版</strong></span></div><span class="status" id="status">30 fps · 等待视频</span></div>
+      </div>
+      <div class="transport">
+        <div class="timeline-row"><span class="time" id="currentTime">00:00.00</span><input id="timeline" type="range" min="0" max="1000" value="0" aria-label="时间轴"><span class="time end" id="duration">00:00.00</span></div>
+        <div class="controls">
+          <div class="control-group"><button class="ctrl icon" id="prevFrame" title="上一帧 (←)">−1</button><button class="ctrl primary" id="playBtn" title="播放 / 暂停 (空格)">▶ 播放</button><button class="ctrl icon" id="nextFrame" title="下一帧 (→)">+1</button></div>
+          <div class="control-group"><span class="tiny">速度</span><select class="select" id="speed" aria-label="播放速度"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></div>
+          <div class="frame-readout" id="frameReadout">帧 000 / 000</div>
+        </div>
+      </div>
+      <div class="foot"><span>主机离线渲染 · 尚未上板</span><span class="keys"><span class="key">空格</span>播放 <span class="key">←</span><span class="key">→</span>逐帧 <span class="key">J</span><span class="key">K</span><span class="key">L</span>控制</span></div>
+    </section>
+    <aside class="side-card">
+      <div class="side-heading"><h2>实验片段</h2><span class="tiny">30 FPS · 960 × 480</span></div>
+      <div class="clips">
+        <button class="clip active" data-clip="turn"><span class="clip-index">01</span><span class="clip-copy"><span class="clip-title">左右转身</span><span class="clip-desc">240 帧 · 8 秒</span></span><i class="clip-state"></i></button>
+        <button class="clip" data-clip="idle"><span class="clip-index">02</span><span class="clip-copy"><span class="clip-title">安静待机</span><span class="clip-desc">180 帧 · 6 秒</span></span><i class="clip-state"></i></button>
+        <button class="clip" data-clip="dance"><span class="clip-index">03</span><span class="clip-copy"><span class="clip-title">VMD 舞蹈</span><span class="clip-desc">240 帧 · 8 秒</span></span><i class="clip-state"></i></button>
+      </div>
+      <div class="side-rule"></div>
+      <div class="notes">
+        <h3>看哪里</h3>
+        <p id="watch">看另一只眼睛如何从轮廓边缘消失，卷发能否保持长度。角色会向左右各转 90° 再回正。</p>
+        <button id="inspectCut">定位舞蹈转头 · 1.60 秒</button>
+        <small>按 → 看下一帧，比较 55.9° 和 59.3°。</small>
+      </div>
+    </aside>
+  </div>
+  <input class="file-input" id="fileInput" type="file" accept="video/mp4,video/*">
+  <video id="source" muted playsinline loop preload="auto" style="position:fixed;width:1px;height:1px;opacity:.01;pointer-events:none;left:0;top:0"></video>
+</main>
+<script>
+(()=>{
+  const FPS=30, clips={turn:{src:'turn.mp4',frames:240},idle:{src:'idle.mp4',frames:180},dance:{src:'dance.mp4',frames:240}};
+  // Match the square pane and retain the shoulders at both extremes.
+  const CROP={x:113,y:23,w:254,h:254};
+  const video=document.querySelector('#source'), canvases=[document.querySelector('#leftCanvas'),document.querySelector('#rightCanvas')], contexts=canvases.map(c=>c.getContext('2d',{alpha:false}));
+  const compare=document.querySelector('#compare'),empty=document.querySelector('#empty'),status=document.querySelector('#status'),timeline=document.querySelector('#timeline'),playBtn=document.querySelector('#playBtn'),currentTime=document.querySelector('#currentTime'),duration=document.querySelector('#duration'),frameReadout=document.querySelector('#frameReadout'),fileInput=document.querySelector('#fileInput');
+  let active='turn',playing=false,manualUrl=null,view='crop',userPicked=false,drawQueued=false;
+  function durationSec(){return video.duration&&isFinite(video.duration)?video.duration:clips[active].frames/FPS}
+  function fmt(s){s=Math.max(0,s||0);return `${String(Math.floor(s/60)).padStart(2,'0')}:${(s%60).toFixed(2).padStart(5,'0')}`}
+  function resize(){for(const c of canvases){const r=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2);const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));if(c.width!==w||c.height!==h){c.width=w;c.height=h}}draw()}
+  function draw(){if(video.readyState<2)return;const sw=video.videoWidth||960,sh=video.videoHeight||480;for(let i=0;i<2;i++){const ctx=contexts[i],c=canvases[i],sx=i*sw/2;ctx.fillStyle='#11141b';ctx.fillRect(0,0,c.width,c.height);let x=sx,y=0,w=sw/2,h=sh;if(view==='crop'){x+=CROP.x;y=CROP.y;w=CROP.w;h=CROP.h}ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(video,x,y,w,h,0,0,c.width,c.height)}updateReadout()}
+  function requestDraw(){if(drawQueued)return;drawQueued=true;requestAnimationFrame(()=>{drawQueued=false;draw()})}
+  function updateReadout(){const d=durationSec(),t=video.currentTime||0,total=Math.max(1,Math.round(d*FPS)),f=Math.min(total,Math.floor(t*FPS)+1);currentTime.textContent=fmt(t);duration.textContent=fmt(d);frameReadout.textContent=`#${String(f-1).padStart(3,'0')} / ${String(total-1).padStart(3,'0')}`;timeline.value=Math.round(t/d*1000);timeline.style.setProperty('--progress',`${t/d*100}%`)}
+  function setPlay(on){playing=on;if(on){video.play().then(()=>{playBtn.textContent='Ⅱ 暂停';empty.classList.add('hidden')}).catch(()=>{playing=false;playBtn.textContent='▶ 播放';status.textContent='点击播放或选择本地片段';status.classList.add('bad')})}else{video.pause();playBtn.textContent='▶ 播放';requestDraw()}}
+  const notes = {
+    turn:'看另一只眼睛如何从轮廓边缘消失，卷发能否保持长度。角色会向左右各转 90° 再回正。',
+    idle:'留意发梢相对肩膀的摆动和停顿。两侧都没有语音输入，右侧使用独立的静默嘴线。',
+    dance:'看快速回头时发梢的拖尾和侧脸轮廓。1.60 秒附近，原版会从斜脸切到侧脸。'
+  };
+  function loadClip(name,autoplay=true){
+    active=name;
+    document.getElementById('watch').textContent=notes[name];
+    document.getElementById('takeTitle').textContent=document.querySelector('[data-clip="'+name+'"] .clip-title').textContent;
+    document.querySelectorAll('.clip').forEach(b=>b.classList.toggle('active',b.dataset.clip===name));if(manualUrl){URL.revokeObjectURL(manualUrl);manualUrl=null}userPicked=false;video.src=clips[name].src;video.loop=true;video.muted=true;video.load();video.playbackRate=Number(document.getElementById('speed').value);playing=false;playBtn.textContent='▶ 播放';status.classList.remove('bad');status.textContent=`30 fps · ${clips[name].frames} 帧`;empty.classList.remove('hidden');if(autoplay)video.play().then(()=>{playing=true;playBtn.textContent='Ⅱ 暂停';empty.classList.add('hidden')}).catch(()=>{status.textContent='请将视频放在页面旁，或选择本地片段';status.classList.remove('bad')});updateReadout()}
+  function seekFrame(frame) {
+    setPlay(false);
+    const total=Math.round(durationSec()*FPS);
+    video.currentTime=(Math.max(0,Math.min(total-1,frame))+.08)/FPS;
+    updateReadout();
+  }
+  function step(n){
+    if(video.readyState>=1)seekFrame(Math.floor((video.currentTime||0)*FPS)+n);
+  }
+  document.getElementById('inspectCut').onclick=()=>{
+    const show=()=>{
+      if(active!=='dance')return;
+      document.querySelector('[data-view="crop"]').click();
+      empty.classList.add('hidden');
+      seekFrame(48);
+    };
+    if(active==='dance' && !userPicked && video.readyState>=2)show();
+    else {loadClip('dance',false);video.addEventListener('loadeddata',show,{once:true})}
+  };
+  document.querySelectorAll('.clip').forEach(b=>b.addEventListener('click',()=>loadClip(b.dataset.clip)));
+  document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));compare.classList.toggle('crop',view==='crop');requestDraw()}));
+  playBtn.addEventListener('click',()=>setPlay(!playing));document.querySelector('#prevFrame').addEventListener('click',()=>step(-1));document.querySelector('#nextFrame').addEventListener('click',()=>step(1));
+  timeline.addEventListener('input',()=>{setPlay(false);video.currentTime=Number(timeline.value)/1000*durationSec();updateReadout()});
+  document.querySelector('#speed').addEventListener('change',e=>video.playbackRate=Number(e.target.value));
+
+  document.querySelector('#pickBtn').addEventListener('click',()=>fileInput.click());
+  fileInput.addEventListener('change',()=>{const f=fileInput.files&&fileInput.files[0];if(!f)return;if(manualUrl)URL.revokeObjectURL(manualUrl);manualUrl=URL.createObjectURL(f);userPicked=true;video.src=manualUrl;video.loop=true;video.muted=true;video.load();video.play().then(()=>{playing=true;playBtn.textContent='Ⅱ 暂停';empty.classList.add('hidden');status.textContent=`本地片段 · ${video.videoWidth} × ${video.videoHeight}`}).catch(()=>{status.textContent='无法播放此视频';status.classList.add('bad')})});
+  video.addEventListener('loadeddata',requestDraw);
+  video.addEventListener('loadedmetadata',()=>{updateReadout();requestDraw()});video.addEventListener('seeked',draw);video.addEventListener('timeupdate',requestDraw);video.addEventListener('playing',()=>{playing=true;playBtn.textContent='Ⅱ 暂停';empty.classList.add('hidden')});video.addEventListener('pause',()=>{playing=false;playBtn.textContent='▶ 播放'});video.addEventListener('error',()=>{if(!userPicked){status.textContent=`未找到 ${clips[active].src} · 可选择本地片段`;status.classList.add('bad')}empty.classList.remove('hidden')});
+  // Redraw on playback and after seeking.
+  function tick(){if(playing && !video.seeking)draw();requestAnimationFrame(tick)}
+  requestAnimationFrame(tick);
+  document.addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea') || (e.code==='Space' && e.target.matches('button')))return;const k=e.key.toLowerCase();if(e.code==='Space'){e.preventDefault();setPlay(!playing)}else if(k==='arrowleft'){e.preventDefault();step(-1)}else if(k==='arrowright'){e.preventDefault();step(1)}else if(k==='j'){setPlay(false);video.currentTime=Math.max(0,(video.currentTime||0)-1)}else if(k==='k'){setPlay(false)}else if(k==='l'){setPlay(true)}else if(k==='1')loadClip('turn');else if(k==='2')loadClip('idle');else if(k==='3')loadClip('dance');else if(k==='c'){view=view==='full'?'crop':'full';const btn=document.querySelector(`[data-view="${view}"]`);btn.click()}});
+  new ResizeObserver(resize).observe(compare);
+  const initial=location.hash.slice(1);
+  if(initial==='cut') document.getElementById('inspectCut').click();
+  else loadClip(Object.hasOwn(clips,initial)?initial:'turn');
+})();
+</script>
+</body>
+</html>
