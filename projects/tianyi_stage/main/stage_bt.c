@@ -27,7 +27,7 @@ void stage_hci_log(uint32_t now_ms, uint32_t pcm_packets, uint32_t pcm_ms, bool 
 #endif
 
 static const char *const kTag = "StageBT";
-static const char *const kBtDeviceName = "Tianyi-Stage";
+static const char *const kBtDeviceName = "Kinetic-Stage";
 
 #define BT_RINGBUF_BYTES         (192u * 1024u)
 #define BT_OUT_SAMPLE_RATE       48000u

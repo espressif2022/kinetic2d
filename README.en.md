@@ -117,7 +117,7 @@ Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repo
 | ![Xiaoyou dancing, singing and turning on the live stage](docs/images/stage-tianyi.gif) | ![Ningxiaoyou concert preview rendered on the host](docs/images/stage-ningxiaoyou.gif) |
 | Legacy 16-view native EMS1 example with twin-tail physics and vowel patches | Pre-baked layered PNG RIG2 + shared HND1 hand poses |
 
-Stage character art and offline motion banks are for non-commercial technical demonstrations only; the native EMS1 demo role is slated to be replaced with an original character. [Asset notices](THIRD_PARTY_NOTICES.md)
+Stage character art is for non-commercial technical demonstrations only; stage dance and idle motion banks are original procedural choreography generated in this repository. [Asset notices](THIRD_PARTY_NOTICES.md)
 
 [Ningxiaoyou’s concert example](examples/rig2/README.md#concert) includes the layered model, hand poses and stage, with a fixed full-body shot and a moving camera.
 

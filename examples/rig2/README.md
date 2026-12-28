@@ -43,7 +43,7 @@ idf.py --preview -C projects/tianyi_stage -B "$B/device" \
 
 | 角色 | 可编辑输入 | 视角与素材 |
 | --- | --- | --- |
-| 小悠 | [xiaoyou/manifest.json](xiaoyou/manifest.json) | 16 个头部朝向和 4 组身体、四肢，分离双马尾与裙摆。雾紫双马尾、琥珀色瞳孔和银色星扣，沿用原有骨架和蓝白水手服 |
+| 小悠 | [xiaoyou/manifest.json](xiaoyou/manifest.json) | 16 个头部朝向和 4 组身体、四肢，分离双马尾与裙摆。雾紫双马尾、琥珀色瞳孔、银色星扣与蓝白水手服 |
 | 柠小柚 · 柠檬花 | [ningxiaoyou/citrus.json](ningxiaoyou/citrus.json) | 原有 8 个朝向映射到 16 槽。两套造型共用双倍分辨率头图、分视角表情和独立发束 |
 | 柠小柚 · 原版 | [ningxiaoyou/manifest.json](ningxiaoyou/manifest.json) | 保留原版衣裙和四肢，使用与柠檬花造型相同的新头图 |
 

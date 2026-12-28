@@ -122,7 +122,7 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 | ![小悠在星夜舞台随节拍起舞、闭眼唱歌并转身](docs/images/stage-tianyi.gif) | ![柠小柚演唱会模型的主机渲染](docs/images/stage-ningxiaoyou.gif) |
 | 16 视角原生 EMS1 兼容示例、双马尾物理与五元音口型 | 分层图集离线烘焙 RIG2 + 共享五姿态手型 HND1 |
 
-上述双歌姬舞台角色与离线动作仅作非商业技术演示，原生 EMS1 角色后续计划替换为原创形象。[素材说明](THIRD_PARTY_NOTICES.md)
+上述双歌姬舞台角色美术仅作非商业技术演示，舞台动作与待机包为本仓库程序化原创生成。[素材说明](THIRD_PARTY_NOTICES.md)
 
 [柠小柚「星光花园」](examples/rig2/README.md#concert)提供可编辑的人物、手型、舞台和两种镜头的主机预览。
 
