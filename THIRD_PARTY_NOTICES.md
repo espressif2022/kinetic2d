@@ -8,40 +8,35 @@
 - **`projects/xiaozhi_dafeiyu/`**（MIT）：基于 [`78/xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32)，通过 `third_party/xiaozhi-esp32` 子模块引入，保留原 `LICENSE`。
 - **`projects/xiaozhi_dafeiyu/overlay/components/esp_display_present/`**（Apache-2.0）：来自 `espressif/esp-iot-solution`。
 - **`tools/quick_face/mediapipe/`**（Apache-2.0）：可选通过 `tools/quick_face/fetch_mediapipe.py` 按需下载的 Google MediaPipe Face Landmarker（`@mediapipe/tasks-vision@0.10.21` WASM 运行时与 `face_landmarker.task` float16 模型，Copyright The MediaPipe Authors），详见 `tools/quick_face/mediapipe/LICENSE` 与 `README.md`。
+- **`projects/tianyi_vmd/main/dance.bin`、`extra.bin`、`fingers.bin`、`idle_vrma.bin`、`phrase_table.inc` 及 `stage_corrections.inc` 中的 `pose_bridge`**（Apache-2.0）：由本仓库 `tools/rig2/generate_stage_motion.py` 纯程序化生成的原创四套舞台舞段（`groove`、`sway`、`spark`、`starlight`）、手指弯曲轨、六段待机动作及过渡表，不含第三方 MMD/VMD/VRMA 动作数据。主机预览页 `projects/tianyi_stage/host/studio.html` 使用内置 Web Audio 程序化节拍，不含第三方音频文件。
 
 ## 角色美术与 `.ems1` 演示资产（严禁用于商业用途）
 
-以下角色包及配套封面图**不适用**代码部分的 Apache-2.0 / MIT 协议：
+以下第三方角色包及配套封面图**不适用**代码部分的 Apache-2.0 / MIT 协议：
 
 - **大肥鱼 / 溟月（`dafeiyu_native.ems1`）**
   - 原创角色「溟月」版权归 B 站 UP 主 **「上善无形」** 所有。
   - 矢量部件与社区二创绑定参考 **ZipZipPipe** 公开作品。
   - 协议：**CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享 4.0 国际）**。
-- **铃芽（`lingya_native.ems1`）**
-  - 随本演示工程分发，**仅作非商业性技术演示使用**。
-- **莉莉（`lili_native.ems1`）**
-  - 随本演示工程分发，**仅作非商业性技术演示使用**；目前未附独立的商业再分发授权。
-
-## Motion Rig 演示图
-
-- `docs/images/motion-dafeiyu.gif` 由仓库中的大肥鱼模型和模拟触摸输入渲染，叠加蓝色指示点。角色「溟月」原作者为上善无形，绑定参考 ZipZipPipe，动图沿用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。
-- `docs/images/motion-lili.gif` 由莉莉的草帽野餐裙（`wave`）和奶白绒领冬装（`happy`）渲染，仅作非商业性技术演示。
-- `docs/images/motion-mochi_inspector.gif` 和 `docs/images/tidewatch.gif` 分别使用本仓库的 Mochi 和 Tidewatch 原创示例。
+  - `docs/images/motion-dafeiyu.gif` 由仓库中的大肥鱼模型和模拟触摸输入渲染，沿用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。
 
 ## 2.5D 骨骼舞台演示资产（严禁用于商业用途）
 
-以下蓝牙双歌姬舞台演示素材与预览动图**不适用**代码部分的 Apache-2.0 协议，仅随工程用于非商业性技术演示，严禁商业使用或再分发：
+以下蓝牙双歌姬舞台演示角色素材与预览动图**不适用**代码部分的 Apache-2.0 协议，仅随工程用于非商业性技术演示，严禁商业使用或再分发：
 
 - **星歌 / 原生 EMS1 与标准 RIG2 舞台演示角色（`examples/rig2/xingge/`、`examples/rig2/standard-pair.png`、`projects/tianyi_stage/wardrobe/tianyi_live.ems1`、`live_stage.bg`、`docs/images/stage-tianyi.gif`）**
   - 仅用于验证 16 视角 2.5D 舞台与蓝牙节拍舞蹈链路，后续计划替换为仓库原创角色。
-- **柠小柚 / RIG2 演示角色与共享手型（`examples/rig2/ningxiaoyou/`、`examples/rig2-hands/hands.png`、`docs/images/stage-ningxiaoyou.gif`）**
-  - 按内部参考图生成并手工分层标注的 RIG2 / HND1 验证素材，含柠檬花服装图集 citrus.png，以及依据用户提供的演唱会参考图生成的头部和表情图集 vocal.png、reverse.png、rest.png、delight.png，仅作非商业性技术演示。
-  - 星光花园样例采用用户提供的演唱会参考图生成衣裙、发束、四肢、手型、薄翼和舞台背景。配套动作、表情轨和镜头由 `concert.py` 编排，演示不含音乐。
-- **离线动作与主机测试素材（`projects/tianyi_vmd/main/dance.bin`、`extra.bin`、`fingers.bin`、`idle_vrma.bin`、`projects/tianyi_stage/host/art/`）**
-  - 用于主机端回归测试与舞台播放演示的离线骨骼/手势数据与配图音频，不授予商业再分发权限。
+- **柠小柚 / RIG2 演示角色与共享手型（`examples/rig2/ningxiaoyou/`、`examples/rig2-hands/hands.png`、`docs/images/stage-ningxiaoyou.gif`、`docs/images/ningxiaoyou-concert.png`）**
+  - 按参考图生成并手工分层标注的 RIG2 / HND1 验证素材，含柠檬花服装图集 `citrus.png`，以及依据参考图生成的头部、服饰和表情图集（`vocal.png`、`reverse.png`、`rest.png`、`delight.png`、`garden.png` 等），仅作非商业性技术演示。
+  - 配套动作、表情轨和镜头由 `concert.py` 程序化编排，演示不含音乐。
+- **主机背景图（`projects/tianyi_stage/host/art/coast.png`、`rooftop.png`）**
+  - 仅用于主机端互动舞台预览，不授予商业再分发权限。
 
 ## 原创示例资产
 
+以下示例资产为本项目原创制作或本地生成：
+
 - **`examples/host-avatar-scene/`**（`tidewatch`、`clayfox`）：仓库原创极简 SVG 示例。
-- **`projects/roster_showcase/assets/mochi_inspector_native.ems1`**：仓库原创程序化生成角色示例。
+- **`projects/roster_showcase/assets/mochi_inspector_native.ems1`**：仓库原创程序化生成角色示例（对应 `docs/images/motion-mochi_inspector.gif`）。
+- **`projects/roster_showcase/assets/lili_native.ems1`、`lingya_native.ems1`、`docs/images/motion-lili.gif`**：本项目本地原创生成的角色与多套换装示例。
 - **`examples/quick-face-bust/lihe.png`、`projects/quick_face_showcase/assets/bust*.ems1`**：本项目使用图像生成工具制作的原创胸像，经过人工五官校准。首页动图由栗禾、Mochi 和星绫三个场景包在主机上渲染。最小示例复用栗禾模型。
