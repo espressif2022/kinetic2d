@@ -269,12 +269,13 @@ dependencies:
       type: service
     version: 1.6.2
   espressif/esp_display_present:
+    component_hash: db551ae662fc9f883a3518bffbeaab8d174b4909b7c291fc149313430b86786a
     dependencies:
     - name: idf
       version: '>=6.0'
     source:
-      path: components/esp_display_present
-      type: local
+      registry_url: https://components.espressif.com/
+      type: service
     version: 1.2.2
   espressif/esp_image_effects:
     component_hash: 7f605dcd1ebe56ce4adb76cfb1326d6e25e9455d15d60c547397a85929ba1228
