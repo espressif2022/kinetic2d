@@ -9,9 +9,9 @@ English | [中文](README_CN.md)
 abstracts the pixel path (buffers, TE, rotation, submit) so the same presenter
 can serve LVGL, GSP, or a custom GUI.
 
-It is not [`esp_lvgl_adapter`](../esp_lvgl_adapter/README.md). The adapter is a
+It is not `esp_lvgl_adapter`. The adapter is a
 full LVGL port (display, task, lock, input). This component does not know LVGL.
-For LVGL 9, bind flush with [`esp_lv_present`](../esp_lv_present/README.md).
+For LVGL 9, bind flush with `esp_lv_present`.
 
 ```text
 LVGL 9 / GSP / other GUI
@@ -221,7 +221,7 @@ This component only presents pixels. It is not tied to one GUI:
 | GUI | Any: LVGL, GSP, custom | LVGL 8/9 only |
 | LVGL | No dependency. Use `esp_lv_present` for LVGL 9 | Owns the LVGL refresh path |
 
-See [`esp_lv_present`](../esp_lv_present/README.md) for the LVGL 9 binding.
+See `esp_lv_present` for the LVGL 9 binding.
 
 ## Example and test app
 
