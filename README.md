@@ -122,7 +122,7 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 | ![小悠在星夜舞台随节拍起舞、闭眼唱歌并转身](docs/images/stage-tianyi.gif) | ![柠小柚演唱会模型的主机渲染](docs/images/stage-ningxiaoyou.gif) |
 | 16 视角原生 EMS1 兼容示例、双马尾物理与五元音口型 | 分层图集离线烘焙 RIG2 + 共享五姿态手型 HND1 |
 
-上述双歌姬舞台角色美术仅作非商业技术演示，舞台动作与待机包为本仓库程序化原创生成。[素材说明](THIRD_PARTY_NOTICES.md)
+上述双歌姬舞台角色美术仅作非商业技术演示；四套舞台舞段由 [exptech/g1-moves](https://huggingface.co/datasets/exptech/g1-moves)（[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)）动捕数据重定向生成，待机包为本仓库程序化原创生成（Apache-2.0）。[素材说明](THIRD_PARTY_NOTICES.md)
 
 [柠小柚「星光花园」](examples/rig2/README.md#concert)提供可编辑的人物、手型、舞台和两种镜头的主机预览。
 
@@ -208,4 +208,4 @@ flowchart LR
 
 ## 代码与角色资产
 
-引擎和工具采用 Apache-2.0，小智集成包含 MIT 和 Apache-2.0 代码。部分角色及封面仅允许非商业演示，大肥鱼素材另有署名与相同方式共享要求。分发前请核对 [LICENSE](LICENSE) 和[逐项来源与限制](THIRD_PARTY_NOTICES.md)。
+引擎和工具采用 Apache-2.0，舞台舞段动作包采用 CC-BY-4.0，小智集成包含 MIT 和 Apache-2.0 代码。部分角色及封面仅允许非商业演示，大肥鱼素材另有署名与相同方式共享要求。分发前请核对 [LICENSE](LICENSE) 和[逐项来源与限制](THIRD_PARTY_NOTICES.md)。

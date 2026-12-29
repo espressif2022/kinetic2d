@@ -117,7 +117,7 @@ Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repo
 | ![Xiaoyou dancing, singing and turning on the live stage](docs/images/stage-tianyi.gif) | ![Ningxiaoyou concert preview rendered on the host](docs/images/stage-ningxiaoyou.gif) |
 | Legacy 16-view native EMS1 example with twin-tail physics and vowel patches | Pre-baked layered PNG RIG2 + shared HND1 hand poses |
 
-Stage character art is for non-commercial technical demonstrations only; stage dance and idle motion banks are original procedural choreography generated in this repository. [Asset notices](THIRD_PARTY_NOTICES.md)
+Stage character art is for non-commercial technical demonstrations only; the four stage dance banks are retargeted from [exptech/g1-moves](https://huggingface.co/datasets/exptech/g1-moves) ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)), and the idle motion bank is original procedural choreography generated in this repository (Apache-2.0). [Asset notices](THIRD_PARTY_NOTICES.md)
 
 [Ningxiaoyou’s concert example](examples/rig2/README.md#concert) includes the layered model, hand poses and stage, with a fixed full-body shot and a moving camera.
 
@@ -194,4 +194,4 @@ flowchart LR
 
 Quick Face and Motion Rig compile to EMS1, while the 2.5D stage bakes layered PNG atlases into RIG2. All three render through the same [C11 runtime](components/emote_motion/README.md) into your RGB565 framebuffer. See [integration notes](docs/integration.md) for host tests and input handling.
 
-The engine and tools use Apache-2.0. The XiaoZhi integration includes MIT and Apache-2.0 code. Some artwork is restricted to non-commercial demonstrations, and Dafeiyu has attribution and share-alike terms. Check [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) before redistributing assets.
+The engine and tools use Apache-2.0, the retargeted stage dance banks use CC-BY-4.0, and the XiaoZhi integration includes MIT and Apache-2.0 code. Some artwork is restricted to non-commercial demonstrations, and Dafeiyu has attribution and share-alike terms. Check [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) before redistributing assets.
