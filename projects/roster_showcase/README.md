@@ -2,11 +2,19 @@
 
 `projects/roster_showcase` 是 ESP32-S31 Mosaico 的多角色 EMS1 演示工程，默认以大肥鱼「鲸尾女仆」开场，包含大肥鱼、铃芽、莉莉、Mochi 共 4 个角色。
 
+| 大肥鱼（2.5D 视差 / 换装） | 莉莉（多视角换装与动作） | Mochi（走跑与转身） |
+| :---: | :---: | :---: |
+| <img src="../../docs/images/motion-dafeiyu.gif" width="210" alt="大肥鱼 2.5D 视差与动作演示"> | <img src="../../docs/images/motion-lili.gif" width="210" alt="莉莉多视角换装与动作演示"> | <img src="../../docs/images/motion-mochi_inspector.gif" width="210" alt="Mochi 走跑与转身演示"> |
+
 ## 交互说明
+
+<img src="../../docs/images/roster_showcase_live.png" width="210" align="right" alt="Roster Showcase 实机界面：顶部角色切换与锁定，底部动作卡">
 
 - **切换角色与造型**：点顶部角色栏选人物，多造型角色在同面板进入造型列表；右侧「锁定」循环当前造型；底部动作卡手动切动作。
 - **2.5D 视差（触控拖拽 + BMI270 IMU）**：大肥鱼底部动作列表选择「2.5D 视差」进入交互模式。进入时以当前设备姿态为中心，按在脸旁吸引视线，拖向一侧转头、侧倾并抬同侧手臂，拖到额头上方抬起双手；松手后随设备倾斜产生头肩视差。参考实现位于 `main/parallax_follow.h` 与 `main/roster_app.cc`。
 - **转身与缩放**：未放大时单指横滑随手转身，松手平滑回正；双指捏合缩放（75%–300%），放大后单指平移，双击恢复默认视角。
+
+<br clear="right">
 
 ## 主机验证
 

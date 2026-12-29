@@ -8,9 +8,9 @@
 场景、控件或输入语义。它把送屏路径（缓冲、TE、旋转、提交）从 GUI 里抽出来，
 同一套 Presenter 可以给 LVGL、GSP 或其他自绘 GUI 用。
 
-它不是 [`esp_lvgl_adapter`](../esp_lvgl_adapter/README_CN.md)。adapter 是完整的
+它不是 `esp_lvgl_adapter`。adapter 是完整的
 LVGL 适配层（显示注册、任务、锁、输入等）；本组件不认识 LVGL。若 GUI 是
-LVGL 9，用 [`esp_lv_present`](../esp_lv_present/README_CN.md) 把 flush 接到
+LVGL 9，用 `esp_lv_present` 把 flush 接到
 Presenter 上。
 
 ```text
@@ -195,7 +195,7 @@ Presenter 只允许一个帧生产者。其他任务可以请求停止，但帧�
 | GUI | 任意：LVGL、GSP、自绘 | 仅 LVGL 8/9 |
 | LVGL | 不依赖。LVGL 9 请用 `esp_lv_present` | 自己完成 LVGL 刷新路径 |
 
-LVGL 9 接入步骤见 [`esp_lv_present`](../esp_lv_present/README_CN.md)。
+LVGL 9 接入步骤见 `esp_lv_present`。
 
 ## 示例和 test app
 

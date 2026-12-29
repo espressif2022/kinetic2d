@@ -27,7 +27,7 @@
   - 原创角色「溟月」版权归 B 站 UP 主 **「上善无形」** 所有。
   - 矢量部件与社区二创绑定参考 **ZipZipPipe** 公开作品。
   - 协议：**CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享 4.0 国际）**。
-  - `docs/images/motion-dafeiyu.gif` 由仓库中的大肥鱼模型和模拟触摸输入渲染，沿用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。
+  - `docs/images/motion-dafeiyu.gif` 与 `docs/images/roster_showcase_live.png` 由仓库中的大肥鱼模型渲染，沿用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)。
 
 ## 2.5D 骨骼舞台演示资产（严禁用于商业用途）
 
