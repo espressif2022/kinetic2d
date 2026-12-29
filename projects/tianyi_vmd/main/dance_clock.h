@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "stage_bank_count.h"
 
 struct MusicTime {
     unsigned track;
@@ -20,12 +21,13 @@ struct DanceFrame {
 
 class DanceClock {
 public:
-    explicit DanceClock(bool library=false, unsigned seed=1) : library(library),random(seed?seed:1) {}
+    explicit DanceClock(bool library=false, unsigned seed=1, unsigned banks=STAGE_BANK_COUNT) : library(library),bank_count(banks),random(seed?seed:1) {}
     void enable_stage_cuts() { stage_cuts = true; }
     DanceFrame update(MusicTime audio, uint32_t elapsed_ms);
 private:
     unsigned generation = 0;
     bool library;
+    unsigned bank_count;
     unsigned random;
     bool stage_cuts = false;
     unsigned next_random();

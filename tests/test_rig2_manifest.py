@@ -145,13 +145,13 @@ class StageMotionAssetTests(unittest.TestCase):
         self.assertEqual(dance[: len(header)], header)
         stride = gen.FRAMES * gen.BONES * 14
         self.assertEqual(len(dance), len(header) + stride)
-        self.assertEqual(len(extra), 3 * stride)
-        self.assertEqual(len(fingers), 4 * gen.FRAMES * 10)
+        self.assertEqual(len(extra), 5 * stride)
+        self.assertEqual(len(fingers), 6 * gen.FRAMES * 10)
 
-        all_keys = np.zeros((4, gen.FRAMES, gen.BONES, 7), dtype='<i2')
+        all_keys = np.zeros((6, gen.FRAMES, gen.BONES, 7), dtype='<i2')
         all_keys[0] = np.frombuffer(dance[len(header):], dtype='<i2').reshape(gen.FRAMES, gen.BONES, 7)
-        all_keys[1:] = np.frombuffer(extra, dtype='<i2').reshape(3, gen.FRAMES, gen.BONES, 7)
-        all_fingers = np.frombuffer(fingers, dtype='u1').reshape(4, gen.FRAMES, 10)
+        all_keys[1:] = np.frombuffer(extra, dtype='<i2').reshape(5, gen.FRAMES, gen.BONES, 7)
+        all_fingers = np.frombuffer(fingers, dtype='u1').reshape(6, gen.FRAMES, 10)
 
         # Every stored quaternion must be unit-length within int16 quantization tolerance
         q = all_keys[..., 3:].astype(np.float64) / 32767.0
@@ -174,7 +174,7 @@ class StageMotionAssetTests(unittest.TestCase):
             self.assertEqual(copy_inc.read_text(encoding='utf-8'), orig_inc)
 
         # Verify pure-NumPy BVH retargeting and SHA-256 verification on a synthetic humanoid BVH
-        self.assertEqual(len(retarget.BANK_SPECS), 4)
+        self.assertEqual(len(retarget.BANK_SPECS), 6)
         synthetic_bvh = """HIERARCHY
 ROOT Hips
 {

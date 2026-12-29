@@ -122,7 +122,7 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 | ![小悠在星夜舞台随节拍起舞、闭眼唱歌并转身](docs/images/stage-tianyi.gif) | ![柠小柚演唱会模型的主机渲染](docs/images/stage-ningxiaoyou.gif) |
 | 16 视角分层图集 RIG2、双马尾物理与连续口型表情 | 分层图集离线烘焙 RIG2 + 共享五姿态手型 HND1 |
 
-上述双歌姬舞台角色美术仅作非商业技术演示；四套舞台舞段由 [exptech/g1-moves](https://huggingface.co/datasets/exptech/g1-moves)（[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)）动捕数据重定向生成，待机包为本仓库程序化原创生成（Apache-2.0）。[素材说明](THIRD_PARTY_NOTICES.md)
+上述双歌姬舞台角色美术仅作非商业技术演示；六套舞台舞段由 [exptech/g1-moves](https://huggingface.co/datasets/exptech/g1-moves)（[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)）动捕数据重定向生成，待机包为本仓库程序化原创生成（Apache-2.0）。[素材说明](THIRD_PARTY_NOTICES.md)
 
 [柠小柚「星光花园」](examples/rig2/README.md#concert)提供可编辑的人物、手型、舞台和两种镜头的主机预览；[小悠与柠小柚「星光花园」](examples/rig2/README.md#双-rig2-舞台)提供双 RIG2 角色切换与可重编图集。
 

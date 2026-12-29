@@ -437,16 +437,16 @@ def build_phrase_table(all_keys: np.ndarray, *, generator: str = "tools/rig2/gen
         return 2.0 * np.arccos(np.clip(np.abs((a * b).sum(axis=-1)), 0.0, 1.0))
 
     speed = angles(rot[:, 1:], rot[:, :-1])
-    intensity = speed.reshape(4, 5, 120, BONES).mean(axis=(2, 3))
+    intensity = speed.reshape(len(keys), 5, 120, BONES).mean(axis=(2, 3))
     lo, hi = np.percentile(intensity, [5, 95])
     levels = np.clip((intensity - lo) / max(1e-6, hi - lo), 0.0, 1.0)
 
     cost = []
-    for bank in range(4):
+    for bank in range(len(keys)):
         for end in range(120, 601, 120):
             gap = angles(rot[bank, end], rot[:, :600:120]).mean(axis=-1)
             delta = np.linalg.norm(positions[bank, end] - positions[:, :600:120], axis=-1).mean(axis=-1)
-            dv = np.abs(speed[bank, end - 4:end].mean(axis=0) - speed.reshape(4, 5, 120, BONES)[:, :, :4].mean(axis=2)).mean(axis=-1)
+            dv = np.abs(speed[bank, end - 4:end].mean(axis=0) - speed.reshape(len(keys), 5, 120, BONES)[:, :, :4].mean(axis=2)).mean(axis=-1)
             cost.append((gap + 3.0 * dv + 0.1 * delta).flatten())
     cost_arr = np.stack(cost)
     cost_arr -= cost_arr.min(axis=1, keepdims=True)

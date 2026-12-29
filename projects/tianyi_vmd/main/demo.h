@@ -21,6 +21,7 @@ bool demo_singing_at(const void *track, size_t bytes, uint32_t audio_ms);
 // Frame a point on the vertical axis of the 480px stage. (1, 240) restores the full shot.
 bool demo_camera(float zoom, float focus_y);
 void demo_background(const uint16_t *pixels);
+unsigned demo_bank_count(void);
 bool demo_extra(const uint8_t *data, size_t bytes);
 // The aligned atlas remains caller-owned. NULL restores the original hands.
 bool demo_hand_atlas(const void *data, size_t bytes);

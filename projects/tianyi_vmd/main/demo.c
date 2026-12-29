@@ -1,4 +1,5 @@
 #include "demo.h"
+#include "stage_bank_count.h"
 #include "registered_art.h"
 #include "stage_assets.h"
 #include <math.h>
@@ -12,7 +13,9 @@ typedef struct { int32_t parent; Vec offset; } Bone;
 typedef struct { int16_t pos[3], rot[4]; } Key;
 static Bone bones[BONES];
 enum { FRAMES = 601, BANK_MS = 20000, MAX_IDLE_CLIPS = 16 };
-static const uint8_t *keys[4];
+static const uint8_t *keys[STAGE_BANK_COUNT];
+static unsigned loaded_banks = 1;
+unsigned demo_bank_count(void) { return loaded_banks; }
 
 typedef struct {
     Bone bones[BONES];
@@ -25,8 +28,9 @@ static unsigned idle_clip_count;
 // Each bank shares the same bind pose. Keep its final interpolation sample.
 bool demo_extra(const uint8_t *data, size_t bytes) {
     const size_t stride=FRAMES*BONES*sizeof(Key);
-    if (!data || bytes!=3*stride) return false;
-    for (unsigned i=1;i<4;++i) keys[i]=data+(i-1)*stride;
+    if (!data || (bytes != 3*stride && bytes != (STAGE_BANK_COUNT-1)*stride)) return false;
+    loaded_banks = 1 + bytes / stride;
+    for (unsigned i=1;i<loaded_banks;++i) keys[i]=data+(i-1)*stride;
     return true;
 }
 
@@ -265,8 +269,8 @@ static void step_idle_scheduler(float dt) {
 
 static void solve(Pose *world, uint32_t ms, uint32_t from, float mix) {
     unsigned bank=ms/BANK_MS, prior_bank=from/BANK_MS;
-    if (bank>=4 || !keys[bank]) bank=0;
-    if (prior_bank>=4 || !keys[prior_bank]) prior_bank=0;
+    if (bank>=loaded_banks || !keys[bank]) bank=0;
+    if (prior_bank>=loaded_banks || !keys[prior_bank]) prior_bank=0;
     float time = (ms % BANK_MS) * .03f;
     unsigned frame = (unsigned)time;
     float t = time - frame;
@@ -2797,7 +2801,7 @@ static void helper(void *arg) {
 static const uint8_t *finger_data;
 
 bool demo_fingers(const uint8_t *data,size_t bytes) {
-    if (!data || bytes!=4*FRAMES*10) return false;
+    if (!data || bytes!=loaded_banks*FRAMES*10) return false;
     finger_data=data;
     return true;
 }
@@ -2807,7 +2811,7 @@ static float curl_at(uint32_t ms,int digit) {
         const uint8_t *f = bridge_frame + BONES * sizeof(Key) + digit;
         return (f[0] + (f[BRIDGE_STEP]-f[0])*bridge_fraction)/255.f;
     }
-    unsigned row=(ms/20000%4)*FRAMES;
+    unsigned row=(ms/20000%loaded_banks)*FRAMES;
     unsigned t=(ms%20000)*30;
     const uint8_t *a=finger_data+10*(row+t/1000)+digit;
     return (a[0]+(a[10]-a[0])*(float)(t%1000)*.001f)/255.f;

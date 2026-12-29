@@ -11,7 +11,7 @@ config TIANYI_STAGE_CORRECTIONS
     default n
     help
         Enable the registered head UV corrections and two offline pose bridges
-        for the current four VMD banks. Requires another A2DP stability run.
+        for the original four VMD banks. Requires another A2DP stability run.
 config TIANYI_SBC_MAX_BITPOOL
     int "Maximum SBC bitpool advertised by the Bluetooth sink"
     range 2 250

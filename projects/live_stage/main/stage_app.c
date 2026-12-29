@@ -1,4 +1,5 @@
 #include "stage_app.h"
+#include "stage_bank_count.h"
 
 #include "demo.h"
 #include "stage_assets.h"
@@ -754,9 +755,9 @@ static void refresh_stage_menu(stage_app_t *self) {
     lv_label_set_text(self->stage_labels[0], device_text(self, modes[mode], modes_en[mode]));
     lv_label_set_text_fmt(self->stage_labels[1], "%s   %s", device_text(self, "灯光", "Light"),
                           device_text(self, themes[theme], themes_en[theme]));
-    lv_label_set_text_fmt(self->stage_labels[2], "%s   %u/4",
+    lv_label_set_text_fmt(self->stage_labels[2], "%s   %u/%u",
                           device_text(self, "切换舞蹈", "Dance"),
-                          stage_vmd_bank_index() + 1u);
+                          stage_vmd_bank_index() + 1u, demo_bank_count());
     lv_label_set_text_fmt(self->stage_labels[3], "%02d  +%s", mins / 60, device_text(self, "时", "h"));
     lv_label_set_text_fmt(self->stage_labels[4], "%02d  +%s", mins % 60, device_text(self, "分", "m"));
     if (self->dual_role) {

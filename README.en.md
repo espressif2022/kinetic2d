@@ -117,7 +117,7 @@ Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repo
 | ![Xiaoyou dancing, singing and turning on the live stage](docs/images/stage-tianyi.gif) | ![Ningxiaoyou concert preview rendered on the host](docs/images/stage-ningxiaoyou.gif) |
 | 16-view layered PNG RIG2 with twin-tail physics and continuous facial animation | Pre-baked layered PNG RIG2 + shared HND1 hand poses |
 
-Stage character art is for non-commercial technical demonstrations only; the four stage dance banks are retargeted from [exptech/g1-moves](https://huggingface.co/datasets/exptech/g1-moves) ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)), and the idle motion bank is original procedural choreography generated in this repository (Apache-2.0). [Asset notices](THIRD_PARTY_NOTICES.md)
+Stage character art is for non-commercial technical demonstrations only; the six stage dance banks are retargeted from [exptech/g1-moves](https://huggingface.co/datasets/exptech/g1-moves) ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)), and the idle motion bank is original procedural choreography generated in this repository (Apache-2.0). [Asset notices](THIRD_PARTY_NOTICES.md)
 
 [Ningxiaoyou’s concert example](examples/rig2/README.md#concert) includes the layered model, hand poses and stage, with a fixed full-body shot and a moving camera. Both performers use the unified [canonical RIG2 pipeline](examples/rig2/README.md#双-rig2-舞台) with the Xiaoyou atlas and Ningxiaoyou’s Starlight Garden concert rig.
 
