@@ -5,11 +5,14 @@ import os
 import shutil
 import subprocess
 import tempfile
+import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 UPSTREAM = 'third_party/xiaozhi-esp32'
 OUTPUT = HERE.parent / '.xiaozhi_dafeiyu'
+sys.path.insert(0, str(ROOT / 'tools'))
+from release_io import directory_lock
 
 
 def prepare():
@@ -38,8 +41,9 @@ def prepare():
                     raise RuntimeError(f'Overlay shadows upstream file: {dest}')
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(file, dest)
-        for name in ('assets', 'device'):
-            shutil.copytree(HERE / name, work / name)
+        with directory_lock(HERE / 'assets/wardrobe', shared=True):
+            shutil.copytree(HERE / 'assets', work / 'assets')
+        shutil.copytree(HERE / 'device', work / 'device')
         for name in ('mosaico-ideas.json', 'dependencies.lock'):
             shutil.copy2(HERE / name, work / name)
         marker = '.kinetic2d-generated'

@@ -51,6 +51,11 @@ typedef struct {
     const uint8_t *face_rig; // palette + 16 sets of eye and mouth regions
     uint16_t layered_views;
     Layer features[FF_COUNT];
+    Layer face_poses[16][2]; // 0x100: aligned rest and smiling expressions
+    bool head_2x; // 0x200: two head texels per model unit
+    bool body_2x; // 0x400: garment, limb strips, hands and shoes use two texels per unit
+    uint16_t front_hair_views; // 0x800: the auxiliary hair slot falls in front of the bodice
+    Segment wing; // 0x1000: pivot in texels, dx/dy are the mount relative to the waist
     float head_nom[16], body_nom[16];
     float head_env[3]; // [rx, ry, cy] front head repulsion envelope
     uint8_t lock_coverage[16][HAIR_LOCKS + 1][6];

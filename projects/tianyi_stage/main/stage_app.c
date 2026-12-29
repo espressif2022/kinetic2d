@@ -326,7 +326,7 @@ static void poll_bt_status(stage_app_t *self) {
 
     const bool conn_changed = (st.connected != self->bt_was_connected);
     const bool title_changed = (st.title[0] != '\0' && strcmp(st.title, self->bt_last_title) != 0);
-    if (title_changed) stage_vmd_next_bank();
+    // Metadata may arrive mid-phrase. Only explicit gestures force a bank change.
     if (conn_changed || title_changed) {
         self->bt_was_connected = st.connected;
         snprintf(self->bt_last_title, sizeof(self->bt_last_title), "%s", st.title);
@@ -438,8 +438,8 @@ static void switch_role(stage_app_t *self) {
     self->alternate_role = !self->alternate_role;
     self->pat_active = self->pat_trigger = false;
     show_hud_toast(self, self->alternate_role ? device_text(self, "柠小柚", "Ningxiaoyou")
-                                              : device_text(self, "星歌", "Xingge"), 1400);
-    ESP_LOGI(kTag, "Active role: %s", self->alternate_role ? "RIG2" : "EMS1");
+                                              : device_text(self, "小悠", "Xiaoyou"), 1400);
+    ESP_LOGI(kTag, "Active role: %s", self->alternate_role ? "alternate" : "primary");
 }
 
 static void on_avatar_touch(lv_event_t *e) {
@@ -761,7 +761,7 @@ static void refresh_stage_menu(stage_app_t *self) {
     lv_label_set_text_fmt(self->stage_labels[4], "%02d  +%s", mins % 60, device_text(self, "分", "m"));
     if (self->dual_role) {
         lv_label_set_text(self->stage_labels[6], self->alternate_role ?
-            device_text(self, "切换  星歌", "Switch to Xingge") :
+            device_text(self, "切换  小悠", "Switch to Xiaoyou") :
             device_text(self, "切换  柠小柚", "Switch to Ningxiaoyou"));
     }
     lv_label_set_text(self->stage_labels[5], device_text(self, "完成", "Done"));
@@ -1235,8 +1235,9 @@ static bool load_stage_assets(stage_app_t *self) {
         stage_fx_theme(self->graded_bg, self->stage_bg, self->prefs.value[STAGE_PREF_THEME]);
 
     const asset_span_t native = find_asset(self->assets, "tianyi_live.ems1");
+    const asset_span_t primary = find_asset(self->assets, "stage_primary.rig2");
     const asset_span_t alternate = find_asset(self->assets, "stage_role.rig2");
-    const asset_span_t scene = native.data ? native : alternate;
+    const asset_span_t scene = primary.data ? primary : (native.data ? native : alternate);
     const asset_span_t dance = find_asset(self->assets, "dance.bin");
     const asset_span_t extra = find_asset(self->assets, "extra.bin");
     const asset_span_t fingers = find_asset(self->assets, "fingers.bin");
@@ -1258,10 +1259,11 @@ static bool load_stage_assets(stage_app_t *self) {
         ESP_LOGE(kTag, "Failed to initialize Tianyi VMD renderer");
         return false;
     }
-    if (native.data && alternate.data) {
+    if ((primary.data || native.data) && alternate.data) {
         self->dual_role = demo_attach_role(alternate.data, alternate.size);
-        if (!self->dual_role) ESP_LOGE(kTag, "Alternate load failed; staying on EMS1");
-        else ESP_LOGI(kTag, "Dual stage ready EMS1 + RIG2 (%u bytes)", (unsigned)alternate.size);
+        if (!self->dual_role) ESP_LOGE(kTag, "Alternate load failed; staying on primary");
+        else ESP_LOGI(kTag, "Dual stage ready %.4s + RIG2 (%u bytes)",
+                      (const char *)scene.data, (unsigned)alternate.size);
     }
     return true;
 }
@@ -1328,6 +1330,7 @@ void stage_app_run(stage_app_t *app) {
     app->fps_window_start_us = prev_us;
     app->last_touch_us = prev_us;
     int64_t perf_log_us = prev_us;
+    int64_t last_sound_us = 0;
 
     for (;;) {
         const int64_t now_us = esp_timer_get_time();
@@ -1355,6 +1358,8 @@ void stage_app_run(stage_app_t *app) {
 
             const float clock_s = (float)(now_us % 600000000LL) * 1e-6f;
             const unsigned mode = app->prefs.value[STAGE_PREF_MODE];
+            if (!app->bt_is_playing || mode == 2) last_sound_us = 0;
+            else if (raw_lvl > .025f) last_sound_us = now_us;
             bool running = false;
             float period_blocks = 50.0f;
             float beat_target = -1.0f;
@@ -1369,7 +1374,8 @@ void stage_app_run(stage_app_t *app) {
                 running = false;
             } else if (app->bt_is_playing) {
                 app->free_start_us = 0;
-                running = stage_audio_ready(&app->audio);
+                running = stage_audio_ready(&app->audio) && last_sound_us != 0 &&
+                          now_us - last_sound_us < 1500000;
                 period_blocks = stage_audio_period_blocks(&app->audio);
                 beat_target = (float)stage_audio_beat_index(&app->audio) + stage_audio_beat_phase(&app->audio);
                 vocal = clampf_val((float)stage_audio_vocal_level(&app->audio) * (1.4f / 255.0f), 0.0f, 1.0f);

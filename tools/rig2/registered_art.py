@@ -1,11 +1,13 @@
 """Host & S31 RIG2/RIG1 compiler for canonical 2.5D character models and sprite sheets."""
 import argparse
+from difflib import get_close_matches
 from functools import lru_cache
 import io
 import json
 import math
 from pathlib import Path
 import struct
+import warnings
 import zlib
 
 import cv2
@@ -28,6 +30,11 @@ RIG2_VIEW_SLOTS = (
 )
 EMPTY_SLOT = 0xFFFF
 RIG2_CANONICAL_FLAG = 0x80
+RIG2_POSES_FLAG = 0x100
+RIG2_HEAD_2X_FLAG = 0x200
+RIG2_BODY_2X_FLAG = 0x400
+RIG2_FRONT_HAIR_FLAG = 0x800
+RIG2_WING_PAIR_FLAG = 0x1000
 
 
 def write_profile(stream, profile):
@@ -345,7 +352,150 @@ def _lock_coverage_bytes(pool_entry):
     return bytes(rows)
 
 
-def _turn_offsets(heads):
+def _turn_mesh(image, pivot, density, angle):
+    """Match emit_reg_head_hair_mesh at neutral pitch, in model pixels."""
+    h, w = image.shape[:2]
+    y, x = np.mgrid[0:h:4j, 0:w:4j]
+    x, y = (x - pivot[0]) / density, (y - pivot[1]) / density
+    sy = np.sin(angle)
+    nx = np.clip(x / max(24, w * .45 / density), -1, 1)
+    ht = max(24, pivot[1] / density)
+    ny = np.clip((y + .42 * ht) / (.75 * ht), -1, 1)
+    t = np.clip((4 - y) / 32, 0, 1)
+    dome = np.maximum(0, 1 - .65 * nx**2 - .30 * ny**2)
+    x = x * np.cos(angle * .58) + sy * 15.5 * (dome * (.2 + .8*t*t*(3-2*t)) - .2 * (1 - .30*.56**2))
+    return np.stack((x, y), axis=2) * (1 + .05 * sy * nx[..., None])
+
+
+def _mesh_sample(image, mesh):
+    """Rasterize both views on the same canvas, retaining source UVs for refinement."""
+    h, w = image.shape[:2]
+    side = 192
+    uv = np.stack(np.mgrid[0:h:4j,0:w:4j][::-1],axis=2)
+    mapping = np.full((side,side,2),-2,np.float32)
+    for j in range(3):
+        for i in range(3):
+            for tri in ((0,1,3),(0,3,2)):
+                pts = mesh[j:j+2,i:i+2].reshape(4,2)[list(tri)].astype('f')
+                tex = uv[j:j+2,i:i+2].reshape(4,2)[list(tri)].astype('f')
+                m = cv2.getAffineTransform(pts,tex)
+                lo = np.maximum(0,np.floor(pts.min(0)).astype(int))
+                hi = np.minimum(side,np.ceil(pts.max(0)).astype(int)+1)
+                if np.any(hi <= lo):
+                    continue
+                yy, xx = np.mgrid[lo[1]:hi[1], lo[0]:hi[0]]
+                q = np.stack((xx,yy,np.ones_like(xx)),axis=2) @ m.T
+                ok = ((q>=tex.min(0)) & (q<=tex.max(0))).all(axis=2)
+                a = q[:,:,0]*3/w-i
+                b = q[:,:,1]*3/h-j
+                ok &= (a>=b) if tri[1]==1 else (a<b)
+                mapping[yy[ok],xx[ok]] = q[ok]
+    sample = cv2.remap(image,mapping,None,cv2.INTER_LINEAR)
+    gray = cv2.cvtColor(sample,cv2.COLOR_BGRA2GRAY)
+    return gray, mapping
+
+
+def _grid_weights(uv, shape):
+    """Barycentric weights for the player's 4x4 mesh and top-left to bottom-right diagonal."""
+    h, w = shape[:2]
+    x, y = np.clip(uv * (3 / w, 3 / h), 0, 3).T
+    i, j = np.minimum(x.astype(int), 2), np.minimum(y.astype(int), 2)
+    x, y = x - i, y - j
+    rows = np.arange(len(uv))
+    v = 4*j + i
+    weights = np.zeros((len(uv), 16), np.float32)
+    weights[rows, v] = 1 - np.maximum(x, y)
+    weights[rows, v + np.where(x >= y, 1, 4)] = np.abs(x-y)
+    weights[rows, v + 5] = np.minimum(x, y)
+    return weights
+
+
+def _face_weights(regions, shape, yaw):
+    # Sort after mirroring. At a two-eye/profile cut only the near eye survives.
+    eyes = sorted((p for p in regions[:2] if p[2] > 0), key=lambda p: p[0])
+    labels = ('right',) if len(eyes) == 1 and yaw < 0 else ('left', 'right')
+    marks = dict(zip(labels, eyes))
+    if regions[2, 2] > 0:
+        marks['mouth'] = regions[2]
+    return {name: _grid_weights(p[None, :2], shape)[0] for name, p in marks.items()
+            if 0 <= p[0] < shape[1] and 0 <= p[1] < shape[0]}
+
+
+def _bound_turn_grid(mesh, delta):
+    """Keep a small or narrow head from folding as the correction fades in."""
+    def triangles(g):
+        dx = np.diff(g, axis=1)
+        dy = np.diff(g, axis=0)
+        return np.stack((np.vstack((dx[:-1], dx[1:])),
+                         np.vstack((dy[:, 1:], dy[:, :-1]))), axis=-2).reshape(-1, 2, 2)
+
+    # Bound the change of each triangle's local transform, including the fixed neck row.
+    base = triangles(mesh)
+    if np.any(np.linalg.det(base) <= 0):
+        return np.zeros_like(delta)
+    change = triangles(np.pad(delta, ((0, 1), (0, 0), (0, 0))))
+    strain = np.linalg.norm(np.linalg.solve(base, change), axis=(-2, -1)).max()
+    return delta * (.55 / max(.55, strain))
+
+
+def _fit_turn_faces(offsets, meshes, marks, factor, pair):
+    """Jointly align visible landmarks and artwork at the single-face switch."""
+    shared = [name for name in marks[0] if name in marks[1]]
+    if not shared:
+        return
+    weights = [np.stack([side[name] for name in shared]).astype(float) for side in marks]
+    centers = [w @ mesh.reshape(16, 2) / factor for w, mesh in zip(weights, meshes)]
+    target = (centers[0] + centers[1]) * .5
+
+    # Two sets of 12 movable vertices, XY interleaved. Keep flow as a soft
+    # prior, penalize local stretch, and pull matching features to their midpoint.
+    basis = np.eye(16).reshape(4, 4, 16)
+    edges = np.concatenate([np.diff(basis, axis=k).reshape(-1, 16) for k in (0, 1)])[:, :12]
+    prior = np.eye(12) + edges.T @ edges
+    reg = np.zeros((48, 48))
+    rhs = np.zeros(48)
+    # Weights assume 110 px artwork on a 192 px canvas and grayscale in [0, 1].
+    feature_weight = 80.
+    for k in range(2):
+        a = weights[k][:, :12]
+        flow = offsets[k, :3].reshape(12, 2) / 16.
+        idx = slice(k*24, (k+1)*24)
+        reg[idx, idx] = np.kron(prior + feature_weight * a.T @ a, np.eye(2))
+        rhs[idx] = (flow + feature_weight * a.T @ (target - centers[k])).ravel()
+
+    # Landmark-only fitting can make the outer contour jump. Refine from coarse
+    # to fine with the grayscale residual and its derivatives on both meshes.
+    delta = np.clip(np.linalg.solve(reg, rhs), -7, 7)
+    image_weight = 10.
+    for blur in (1.6, 1.2, .8, .6):
+        frames, maps = [], []
+        for k, (_, image, _) in enumerate(pair):
+            mesh = meshes[k].copy()
+            mesh[:3] += factor * delta.reshape(2, 3, 4, 2)[k]
+            gray, uv = _mesh_sample(image, mesh)
+            frames.append(cv2.GaussianBlur(gray.astype('f') / 255, (0, 0), blur))
+            maps.append(uv)
+        residual = frames[0] - frames[1]
+        mask = np.abs(residual) > .01
+        jac = np.zeros((mask.sum(), 2, 12, 2), np.float32)
+        for k, (_, image, _) in enumerate(pair):
+            uv = maps[k][mask]
+            w = _grid_weights(uv, image.shape)[:, :12]
+            w[uv[:, 0] < 0] = 0
+            dy, dx = np.gradient(frames[k])
+            grad = np.stack((dx[mask], dy[mask]), axis=1)
+            jac[:, k] = w[:, :, None] * grad[:, None, :] * factor * (1-2*k)
+        jac = jac.reshape(-1, 48)
+        step = np.linalg.solve(reg + image_weight * (jac.T @ jac),
+                               rhs - reg @ delta + image_weight * (jac.T @ residual[mask]))
+        delta = np.clip(delta + np.clip(step, -2, 2), -7, 7)
+
+    offsets[:, 3] = 0  # The player never displaces the neck row.
+    for k, grid in enumerate(delta.reshape(2, 3, 4, 2)):
+        offsets[k, :3] = np.rint(_bound_turn_grid(meshes[k] / factor, grid) * 16)
+
+
+def _turn_offsets(heads, density=1, regions=None):
     """Estimate local correspondence on the source sheets, once at pack time.
     Fit both directions to the renderer's existing 4x4 grid, in pivot space.
     """
@@ -360,48 +510,15 @@ def _turn_offsets(heads):
             while span < 8 and heads[(slot+span*direction)%16][0] == heads[slot][0]:
                 span += 1
             centers.append(-direction*min(.58,span*np.pi/16))
-        if sum(abs(a) for a in centers) < .46:
-            continue
         # Approximate emit_reg_head_hair_mesh at the slot boundary with
         # neutral pitch. Use the same diagonal for each triangle as the C
         # renderer. Neither these samples nor optical flow run on the MCU.
         frames, meshes = [], []
-        side = 192
-        factor = 110 / max(max(p[1].shape[:2]) for p in pair)
+        factor = 110 * density / max(max(p[1].shape[:2]) for p in pair)
         for (_, image, pivot), angle in zip(pair, centers):
-            h,w = image.shape[:2]
-            y,x = np.mgrid[0:h:4j,0:w:4j]
-            x,y = x-pivot[0],y-pivot[1]
-            sy = np.sin(angle)
-            nx = np.clip(x/max(24,w*.45),-1,1)
-            ht = max(24,pivot[1])
-            ny = np.clip((y+.42*ht)/(.75*ht),-1,1)
-            t = np.clip((4-y)/32,0,1)
-            dome = np.maximum(0,1-.65*nx**2-.30*ny**2)
-            x = x*np.cos(angle*.58)+sy*15.5*(dome*(.2+.8*t*t*(3-2*t))-.2*(1-.30*.56**2))
-            mesh = np.stack((x,y),axis=2)*(1+.05*sy*nx[...,None])*factor+[96,143]
+            mesh = _turn_mesh(image, pivot, density, angle) * factor + [96, 143]
             meshes.append(mesh)
-            uv = np.stack(np.mgrid[0:h:4j,0:w:4j][::-1],axis=2)
-            mapping = np.full((side,side,2),-2,np.float32)
-            for j in range(3):
-                for i in range(3):
-                    for tri in ((0,1,3),(0,3,2)):
-                        pts = mesh[j:j+2,i:i+2].reshape(4,2)[list(tri)].astype('f')
-                        tex = uv[j:j+2,i:i+2].reshape(4,2)[list(tri)].astype('f')
-                        m = cv2.getAffineTransform(pts,tex)
-                        lo = np.maximum(0,np.floor(pts.min(0)).astype(int))
-                        hi = np.minimum(side,np.ceil(pts.max(0)).astype(int)+1)
-                        if np.any(hi <= lo):
-                            continue
-                        yy, xx = np.mgrid[lo[1]:hi[1], lo[0]:hi[0]]
-                        q = np.stack((xx,yy,np.ones_like(xx)),axis=2) @ m.T
-                        ok = ((q>=tex.min(0)) & (q<=tex.max(0))).all(axis=2)
-                        a = q[:,:,0]*3/w-i
-                        b = q[:,:,1]*3/h-j
-                        ok &= (a>=b) if tri[1]==1 else (a<b)
-                        mapping[yy[ok],xx[ok]] = q[ok]
-            sample = cv2.remap(image,mapping,None,cv2.INTER_LINEAR)
-            gray = cv2.cvtColor(sample,cv2.COLOR_BGRA2GRAY)
+            gray, _ = _mesh_sample(image, mesh)
             frames.append(gray)
         # Robust local flow drives each mesh toward the common midpoint.
         # Store bounded signed Q4 displacements, never blended face pixels.
@@ -411,13 +528,18 @@ def _turn_offsets(heads):
             for j in range(4):
                 for i in range(4):
                     u,v = np.rint(meshes[k][j,i]).astype(int)
-                    if not (0 <= u < side and 0 <= v < side):
+                    if not (0 <= u < a.shape[1] and 0 <= v < a.shape[0]):
                         continue
                     patch = np.s_[max(v-16,0):v+17,max(u-16,0):u+17]
                     vectors = flow[patch][a[patch]>35]
                     if len(vectors)>24:
                         delta = np.median(vectors,axis=0)/factor
                         result[edge,k,j,i] = np.rint(np.clip(delta*.5,-7,7)*16)
+        if regions is not None:
+            yaw = math.remainder((edge + .5) * math.pi / 8, 2 * math.pi)
+            marks = [_face_weights(regions[i], heads[i][1].shape, yaw)
+                     for i in (edge, (edge + 1) % 16)]
+            _fit_turn_faces(result[edge], meshes, marks, factor, pair)
     return result.tobytes()
 
 
@@ -448,10 +570,32 @@ def _face_regions(head):
 FACE_LAYERS = ('sclera', 'iris', 'lash', 'brow', 'blink', 'happy', 'smile', 'open', 'round')
 
 
+def _scaled_texture(image, spec, density):
+    layer, pivot, vector = sprite(image, spec)
+    if density == 2:
+        # Limit shimmer from fine strokes when the player minifies a 2x sprite.
+        texels, offset = layer
+        layer = (cv2.GaussianBlur(texels, (5, 5), .53), offset)
+    return layer, pivot, vector
+
+
+def _pose_patch(image, head, density):
+    """Keep just the aligned expression window, in untrimmed head UVs."""
+    (pixels, _), _, _ = _scaled_texture(image, head, density)
+    boxes = np.frombuffer(_face_regions(head), '<f4').reshape(3, 4)
+    boxes = boxes[boxes[:, 2] > 0]
+    if not len(boxes):
+        raise ValueError('rest_sheet requires face regions')
+    lo = np.maximum(0, np.floor((boxes[:, :2] - boxes[:, 2:]).min(axis=0)).astype(int) - 1)
+    hi = np.ceil((boxes[:, :2] + boxes[:, 2:]).max(axis=0)).astype(int) + 2
+    return pixels[lo[1]:hi[1], lo[0]:hi[0]], lo
+
+
 def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=False,
               fold_elbows=False, align_turns=False, perspective_guard=False,
               face_data=None, face_layers=None, layered_views=0,
-              waist_split=True, strict=True):
+              waist_split=True, strict=True, face_poses=None, head_density=1,
+              body_density=1, front_hair_views=0, wing_pair=None):
     """Pack canonical, pre-baked, zlib-compressed RIG2 bundle ready for Host and ESP32-S31."""
     for flag_val, flag_name in ((neck_mesh, 'neck_mesh'), (fold_elbows, 'fold_elbows'),
                                 (align_turns, 'align_turns'), (perspective_guard, 'perspective_guard'),
@@ -460,6 +604,8 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
             raise ValueError(f'{flag_name} must be boolean')
     if len(views) != 16:
         raise ValueError('RIG2 requires 16 views')
+    if type(head_density) is not int or head_density not in (1, 2):
+        raise ValueError('head_density must be 1 or 2')
     values = _validate_profile(profile)
     pool = []
     pool_index = {}
@@ -569,7 +715,7 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
 
             if name == 'head':
                 head_ids.append(idx)
-                below_neck = float((oy + h) - pivot_xy[1])
+                below_neck = float((oy + h) - pivot_xy[1]) / head_density
                 if strict and covers_arms and below_neck > 26.0:
                     raise ValueError(
                         f"View {view_idx}: 'head' extends {below_neck:.1f}px below neck pivot on "
@@ -577,6 +723,7 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
                     )
                 if view_idx == 0:
                     front_head_geom = (ox, oy, w, h, float(pivot_xy[1]))
+                vector = vector / head_density
                 if align_turns:
                     heads.append((idx, np.frombuffer(buf, np.uint8).reshape(h, w, 4), pivot_xy - [ox, oy]))
             elif name == 'body':
@@ -605,9 +752,9 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
     body_nom = _compute_span_nominals(body_ids)
     if front_head_geom is not None:
         _, hy0, hw0, _, hpiv_y = front_head_geom
-        above = max(24.0, hpiv_y - hy0)
+        above = max(24.0, (hpiv_y - hy0) / head_density)
         head_env = (
-            float(min(54.0, max(28.0, hw0 * 0.50))),
+            float(min(54.0, max(28.0, hw0 * 0.50 / head_density))),
             float(min(46.0, max(24.0, above * 0.52))),
             float(above * 0.48),
         )
@@ -638,6 +785,33 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
             ids.append(idx)
         flags |= 64
 
+    if type(body_density) is not int or body_density not in (1, 2):
+        raise ValueError('body_density must be 1 or 2')
+    if body_density == 2:
+        flags |= RIG2_BODY_2X_FLAG
+    if front_hair_views:
+        if not 0 < front_hair_views <= 0xffff:
+            raise ValueError('Invalid front hair mask')
+        flags |= RIG2_FRONT_HAIR_FLAG
+    if head_density == 2:
+        flags |= RIG2_HEAD_2X_FLAG
+    if face_poses is not None:
+        if not face_data or len(face_poses) != 16:
+            raise ValueError('face_poses requires a face table and 16 view slots')
+        pose_ids = []
+        for i, pair in enumerate(face_poses):
+            if len(pair) != 2 or (any(f is not None for f in pair) and layered_views & (1 << i)):
+                raise ValueError('Expected two pose slots per non-layered view')
+            pose_ids.extend(intern_layer(f)[0] if f is not None else EMPTY_SLOT for f in pair)
+        flags |= RIG2_POSES_FLAG
+
+    if wing_pair is not None:
+        layer, pivot, mount = wing_pair
+        if not np.all(np.abs([pivot, mount]) <= 480):
+            raise ValueError('Invalid wing pivot or mount')
+        wing_id, _ = intern_layer(layer)
+        flags |= RIG2_WING_PAIR_FLAG
+
     payload = io.BytesIO()
     payload.write(struct.pack('<19fI', *values, flags))
     payload.write(struct.pack('<3H', *expr_indices))
@@ -653,8 +827,19 @@ def pack_rig2(profile, views, *, hair_locks=True, expressions=None, neck_mesh=Fa
         payload.write(face_data)
     if face_layers is not None:
         payload.write(struct.pack('<10H', layered_views, *ids))
+    if face_poses is not None:
+        payload.write(struct.pack('<32H', *pose_ids))
+    if front_hair_views:
+        payload.write(struct.pack('<H', front_hair_views))
+    if wing_pair is not None:
+        payload.write(struct.pack('<H4f', wing_id, *pivot, *mount))
     if align_turns:
-        payload.write(_turn_offsets(heads))
+        regions = None
+        if face_data is not None:
+            # Face boxes use untrimmed texels, the turn mesh uses trimmed sprite UVs.
+            regions = np.frombuffer(face_data, '<f4', offset=12).reshape(16, 3, 4).copy()
+            regions[:, :, :2] -= np.array([pool[i][:2] for i in head_ids])[:, None, :]
+        payload.write(_turn_offsets(heads, head_density, regions))
     raw = payload.getvalue()
     compressed = zlib.compress(raw, level=9)
     return b'RIG2' + struct.pack('<I', len(raw)) + compressed
@@ -675,17 +860,62 @@ def _align_expression_to_head(expr_part, expr_spec, head_part, head_spec):
     return e_im, np.asarray(h_piv, dtype=float) - np.asarray(e_piv, dtype=float)
 
 
-def compile_sheet(path, fmt='rig2', *, strict=True):
+# Existing manifests omit schema. Explicit versions must match even in legacy mode.
+MANIFEST_SCHEMA = 'rig2.registered_art/1'
+_MANIFEST_FLAGS = {'hair_locks', 'neck_mesh', 'fold_elbows', 'align_turns',
+                   'perspective_guard', 'waist_split'}
+_RIG2_OPTIONS = _MANIFEST_FLAGS | {'face_palette', 'face_layers', 'expressions',
+                                   'head_density', 'body_density', 'wing_pair'}
+_MANIFEST_FIELDS = _RIG2_OPTIONS | {'schema', 'id', 'name', 'profile', 'directions',
+                                     'views', 'parts', 'defaults'}
+
+
+def validate_manifest(data):
+    """Check the sheet manifest's top-level contract before reading textures."""
+    if not isinstance(data, dict):
+        raise ValueError('$: expected a registered art manifest object')
+    if data.get('schema', MANIFEST_SCHEMA) != MANIFEST_SCHEMA:
+        raise ValueError(f"$.schema: expected {MANIFEST_SCHEMA}, got {data['schema']!r}")
+    for key in sorted(data.keys() - _MANIFEST_FIELDS):
+        match = get_close_matches(key, _MANIFEST_FIELDS, n=1)
+        hint = f', did you mean {match[0]!r}?' if match else ''
+        raise ValueError(f'$.{key}: unknown field{hint}')
+    for key in ('profile', 'views', 'parts', 'defaults', 'face_palette', 'face_layers',
+                'expressions', 'wing_pair'):
+        if key in ('profile', 'views', 'parts') or key in data:
+            if not isinstance(data.get(key), dict):
+                raise ValueError(f'$.{key}: expected an object')
+    directions = data.get('directions')
+    if not isinstance(directions, list) or len(directions) != 16:
+        raise ValueError('$.directions: expected 16 direction references')
+    for index, key in enumerate(directions):
+        if not isinstance(key, str) or key not in data['views']:
+            raise ValueError(f'$.directions[{index}]: unknown view {key!r}')
+    for key in sorted(_MANIFEST_FLAGS & data.keys()):
+        if not isinstance(data[key], bool):
+            raise ValueError(f'$.{key}: expected a boolean')
+    for key in ('head_density', 'body_density'):
+        density = data.get(key, 1)
+        if type(density) is not int or density not in (1, 2):
+            raise ValueError(f'$.{key}: expected 1 or 2')
+
+
+def compile_sheet(path, fmt='rig2', *, strict=True, body_density_override=None, dependencies=None):
     """Absolute sheet coordinates. RGB uses blue key, RGBA uses straight alpha."""
     data = json.loads(path.read_text())
-    if len(data['directions']) != 16:
-        raise ValueError('Manifest requires 16 direction references')
+    validate_manifest(data)
+    if body_density_override is not None:
+        if type(body_density_override) is not int or body_density_override not in (1, 2) or fmt != 'rig2':
+            raise ValueError('A body density override requires RIG2 and density 1 or 2')
+        data['body_density'] = body_density_override
 
     @lru_cache(None)
     def load(name):
         file = (path.parent / name).resolve()
         if not file.is_relative_to(path.parent.resolve()):
             raise ValueError('Sheet must live alongside the manifest')
+        if dependencies is not None:
+            dependencies.add(file)
         image = cv2.imread(str(file), cv2.IMREAD_UNCHANGED)
         if image is None or image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] not in (3, 4):
             raise ValueError(f'Expected RGB or RGBA sheet: {file}')
@@ -697,6 +927,12 @@ def compile_sheet(path, fmt='rig2', *, strict=True):
         return sprite(load(spec['sheet']), spec)
 
     if fmt == 'rig1':
+        omitted = _RIG2_OPTIONS & data.keys()
+        for spec in data['parts'].values():
+            omitted.update({'rest_sheet', 'smile_sheet', 'face_regions'} & spec.keys())
+        if omitted:
+            warnings.warn('RIG1 ignores RIG2 settings: ' + ', '.join(sorted(omitted)),
+                          stacklevel=2)
         stream = io.BytesIO()
         write_profile(stream, data['profile'])
         for key in data['directions']:
@@ -725,7 +961,27 @@ def compile_sheet(path, fmt='rig2', *, strict=True):
     layered_views = 0
     if 'face_layers' in data:
         face_layers = {key: part(ref)[0] for key, ref in data['face_layers'].items()}
+    density = data.get('head_density', 1)
+
+    @lru_cache(None)
+    def head_art(ref):
+        spec = data['parts'][ref]
+        head = {**spec, 'scale': [d * density for d in spec.get('scale', (1, 1))]}
+        pair = tuple(_pose_patch(load(head[key]), head, density) if key in head else None
+                     for key in ('rest_sheet', 'smile_sheet'))
+        return head, _scaled_texture(load(head['sheet']), head, density), pair
+
+    body_density = data.get('body_density', 1)
+
+    @lru_cache(None)
+    def body_part(ref):
+        spec = data['parts'][ref]
+        scaled = {**spec, 'scale': [d * body_density for d in spec.get('scale', (1, 1))]}
+        return _scaled_texture(load(spec['sheet']), scaled, body_density)
+
     views = []
+    front_hair_views = 0
+    face_poses = []
     for index, key in enumerate(data['directions']):
         view = data['views'][key]
         slots = {**data.get('defaults', {}), **view['slots']}
@@ -733,19 +989,48 @@ def compile_sheet(path, fmt='rig2', *, strict=True):
             if not face_layers or not data['parts'][slots['head']].get('face_regions'):
                 raise ValueError('layered_face requires face_regions and face_layers')
             layered_views |= 1 << index
+        head, primary, pair = head_art(slots['head'])
+        face_poses.append(pair)
         if face_data is not None:
-            face_data += _face_regions(data['parts'][slots['head']])
-        views.append((view.get('covers_arms', False),
-                      {slot: part(ref) for slot, ref in slots.items() if ref is not None}))
+            face_data += _face_regions(head)
+        if type(view.get('front_hair', False)) is not bool:
+            raise ValueError('front_hair must be boolean')
+        if view.get('front_hair'):
+            if view.get('covers_arms') or not slots.get('hair') or not slots.get('hair_c'):
+                raise ValueError('front_hair requires a front view with hair and a separate rear lock')
+            front_hair_views |= 1 << index
+        pieces = {'head': primary}
+        for slot, ref in slots.items():
+            if ref is None or slot == 'head':
+                continue
+            if body_density == 2 and (slot in ('body', 'skirt') or slot.startswith(('l_', 'r_'))
+                                     or (slot == 'hair' and view.get('front_hair'))):
+                pieces[slot] = body_part(ref)
+            else:
+                pieces[slot] = part(ref)
+        views.append((view.get('covers_arms', False), pieces))
 
     front_slots = {**data.get('defaults', {}), **data['views'][data['directions'][0]]['slots']}
     head0_ref = front_slots['head']
     expressions = {}
     for expr_key, ref in data.get('expressions', {}).items():
         if ref is not None:
+            if density != 1:
+                raise ValueError('Front overlays require head_density 1')
             expressions[expr_key] = _align_expression_to_head(
                 part(ref), data['parts'][ref], part(head0_ref), data['parts'][head0_ref]
             )
+
+    wing_pair = None
+    if 'wing_pair' in data:
+        wing = data['wing_pair']
+        (pixels, offset), pivot, _ = body_part(wing['part'])
+        opacity = wing.get('opacity', 1)
+        if not 0 < opacity <= 1:
+            raise ValueError('Invalid wing opacity')
+        # The sprite pool stores premultiplied BGRA, including translucent accessories.
+        light = np.rint(pixels.astype('f') * opacity).astype('u1')
+        wing_pair = ((light, offset), pivot, wing['mount'])
 
     return pack_rig2(
         data['profile'], views,
@@ -758,6 +1043,11 @@ def compile_sheet(path, fmt='rig2', *, strict=True):
         face_data=face_data,
         face_layers=face_layers,
         layered_views=layered_views,
+        face_poses=face_poses if any(f is not None for pair in face_poses for f in pair) else None,
+        head_density=density,
+        body_density=body_density,
+        front_hair_views=front_hair_views,
+        wing_pair=wing_pair,
         waist_split=data.get('waist_split', True),
         strict=strict,
     )

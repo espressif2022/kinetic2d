@@ -34,7 +34,7 @@ uint32_t sample_time(const Clip& clip, float phase) {
 
 namespace {
 #include "phrase_table.inc"
-constexpr const char *names[] = {"circulation","snow_magic","shake_it","fuwari"};
+constexpr const char *names[] = {"groove","sway","spark","starlight"};
 }
 
 unsigned DanceClock::next_random() {
@@ -50,10 +50,24 @@ DanceFrame DanceClock::sequence(MusicTime audio) {
         generation = audio.generation;
         begin = audio.beat;
         level = average = audio.energy;
+        tempo = audio.bpm;
+        last_beat = audio.beat;
         recent = 0;
     }
-    level += .12f * (audio.energy - level);
-    average += .012f * (audio.energy - average);
+    // Beat-domain filters give the same response at different display frame rates.
+    const bool halfway = last_beat < begin + 8 && audio.beat >= begin + 8;
+    float step = std::max(0.f, audio.beat - last_beat);
+    last_beat = audio.beat;
+    float follow = 1.f - expf(-step);
+    level += follow * (audio.energy - level);
+    average += (1.f - expf(-step / 12.f)) * (audio.energy - average);
+    tempo += follow * (audio.bpm - tempo);
+    float pace = std::clamp((tempo - 90.f) / 60.f, 0.f, 1.f);
+    float strength = std::clamp(.66f*pace + .48f*level + .9f*(level-average), 0.f, 1.f);
+
+    // Reconsider a long phrase halfway through only on a sustained change.
+    if (!reset && blocks == 2 && halfway && audio.beat < begin + 16 &&
+        fabsf(strength - entry_strength) > .22f) blocks = 1;
     if (reset || audio.beat >= begin + blocks * 8) {
         const unsigned boundary = bank*5 + start_block + blocks;
         outgoing = frame.ms;
@@ -62,15 +76,21 @@ DanceFrame DanceClock::sequence(MusicTime audio) {
             if (audio.beat >= begin + 8) begin = audio.beat;
             outgoing = bank*20000 + std::min(19999u, (start_block+blocks)*4000u);
         }
-        const float strength = std::max(0.f,std::min(1.f,.42f + 2.5f*(level-average) + .35f*level));
-        const unsigned roll = next_random()%100;
-        blocks = roll < 24+30*strength ? 1 : roll < 69+19*strength ? 2 : 4;
-        // Weighted reservoir sampling over valid starts. Keep the previous bank
-        // out of the pool and encourage variety without forcing a fixed order.
+        entry_strength = strength;
+        blocks = reset || strength >= .60f ? 1 : 2;
+        // Soft passages alternate sway and starlight. Brisk passages favor
+        // spark and groove. Keep the pose-distance penalty within each pool.
         float total = 0;
         const unsigned last = bank;
         for (unsigned b=0; b<4; ++b) {
-            if (reset ? b != audio.track%4 : b == last) continue;
+            if (reset && audio.manual) {
+                if (b != audio.track%4) continue;
+            } else {
+                if (!reset && b == last) continue;
+                if (strength < .26f && (b == 0 || b == 2)) continue;
+                if (strength >= .26f && strength < .60f && b == 2) continue;
+                if (strength >= .60f && b != 0 && b != 2) continue;
+            }
             for (unsigned s=0; s+blocks<=5; ++s) {
                 float motion = 0;
                 for (unsigned j=0; j<blocks; ++j) motion += activity[b][s+j];
@@ -90,14 +110,14 @@ DanceFrame DanceClock::sequence(MusicTime audio) {
         frame.bridge = 0;
         if (stage_cuts && !reset && blocks == 2 && start_block == 2) {
             if (last == 2 && boundary == 15 && bank == 3) {
-                frame.bridge = 1;  // Shake It 40 -> Fuwari 16
+                frame.bridge = 1;  // spark 40 -> starlight 16
             } else if (last == 3 && boundary == 19 && bank == 0) {
-                frame.bridge = 2;  // Fuwari 32 -> Circulation 8
+                frame.bridge = 2;  // starlight 32 -> groove 8
                 start_block = 1;
             }
         }
         if (frame.bridge) ESP_LOGI("library", "inertial bridge=%u", frame.bridge);
-        recent = 1u << last;
+        recent = reset ? 0 : 1u << last;
         ESP_LOGI("library","bank=%s start=%u beats=%u beat=%.2f strength=%.2f bpm=%.1f",
                  names[bank],start_block*8,blocks*8,audio.beat,strength,audio.bpm);
     }

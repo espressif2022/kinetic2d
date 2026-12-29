@@ -117,12 +117,16 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 除走 `em_scene_player` 的 Quick Face 和 Motion Rig 外，仓库还收录了基于 `emote_motion` 的 **2.5D 骨骼舞台链路**（`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`），用离线 VMD/VRMA 动作包与蓝牙 A2DP 实时节拍/人声分析驱动全身舞蹈与口型。下面两张预览由同一份主机端 C 播放器渲染、共用同一段舞蹈动作：
 
-| 星歌 · 原生 EMS1 | 柠小柚 · 规范化 RIG2 |
+| 小悠 · 原生 EMS1 | 柠小柚 · 规范化 RIG2 |
 | :---: | :---: |
-| ![星歌在星夜舞台随节拍起舞、闭眼唱歌并转身](docs/images/stage-tianyi.gif) | ![柠小柚在同一舞台用 RIG2 驱动舞蹈、口型与转身背发](docs/images/stage-ningxiaoyou.gif) |
+| ![小悠在星夜舞台随节拍起舞、闭眼唱歌并转身](docs/images/stage-tianyi.gif) | ![柠小柚演唱会模型的主机渲染](docs/images/stage-ningxiaoyou.gif) |
 | 16 视角原生 EMS1 兼容示例、双马尾物理与五元音口型 | 分层图集离线烘焙 RIG2 + 共享五姿态手型 HND1 |
 
-上述双歌姬舞台角色与离线动作仅作非商业技术演示，原生 EMS1 角色后续计划替换为原创形象。[素材说明](THIRD_PARTY_NOTICES.md)
+上述双歌姬舞台角色美术仅作非商业技术演示；四套舞台舞段由 [exptech/g1-moves](https://huggingface.co/datasets/exptech/g1-moves)（[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)）动捕数据重定向生成，待机包为本仓库程序化原创生成（Apache-2.0）。[素材说明](THIRD_PARTY_NOTICES.md)
+
+[柠小柚「星光花园」](examples/rig2/README.md#concert)提供可编辑的人物、手型、舞台和两种镜头的主机预览。
+
+也可以让两人都走标准 RIG2 路径。[小悠与柠小柚「星光花园」](examples/rig2/README.md#双-rig2-舞台)提供可重编图集和双角色切换测试。
 
 舞台支持实时切换上述两类角色，详见 [蓝牙双歌姬舞台构建说明](projects/tianyi_stage/README.md)、[RIG2 示例](examples/rig2/README.md)、[共享手型 HND1](examples/rig2-hands/README.md) 与 [RIG2 打包说明](tools/rig2/registered_art.md)。
 
@@ -130,7 +134,7 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 python3 -m pip install -r tools/rig2/requirements.txt
 cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
 cmake --build build/stage-check --target stage_vmd_test stage_inject -j
-python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json build/stage-check/ning.rig2
+python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json build/stage-check/ning.rig2
 build/stage-check/stage_vmd_test projects/tianyi_stage/wardrobe/tianyi_live.ems1 projects/tianyi_vmd/main build/stage-check/ning.rig2 --expect-mouth
 ```
 
@@ -141,6 +145,8 @@ build/stage-check/stage_vmd_test projects/tianyi_stage/wardrobe/tianyi_live.ems1
 
 > 使用 $kinetic2d-quick-face，把这张头像做成 EMS1。先给我看待机、闭眼、轻声和张嘴实帧，检查原嘴线和刘海。先不写入设备。
 
+- [统一命令行](docs/cli.md) 和 [入口 Skill](.agents/skills/kinetic2d/SKILL.md) 用于识别素材、回导工程、预览和发布预检。
+- [RIG2 舞台 Skill](.agents/skills/kinetic2d-rig2-stage/SKILL.md) 用于双角色、手型、同镜头密度对照和[板端验收](docs/stage-hardware-review.md)。
 - [Quick Face Skill](.agents/skills/kinetic2d-quick-face/SKILL.md) 包含五官校准、视觉复检、模型验收与项目注册步骤。
 - [Motion Rig Skill](.agents/skills/kinetic2d-motion-rig/SKILL.md) 用于已有分层 SVG 和场景工程的编译、动作修改与多视角验证。
 
@@ -202,4 +208,4 @@ flowchart LR
 
 ## 代码与角色资产
 
-引擎和工具采用 Apache-2.0，小智集成包含 MIT 和 Apache-2.0 代码。部分角色及封面仅允许非商业演示，大肥鱼素材另有署名与相同方式共享要求。分发前请核对 [LICENSE](LICENSE) 和[逐项来源与限制](THIRD_PARTY_NOTICES.md)。
+引擎和工具采用 Apache-2.0，舞台舞段动作包采用 CC-BY-4.0，小智集成包含 MIT 和 Apache-2.0 代码。部分角色及封面仅允许非商业演示，大肥鱼素材另有署名与相同方式共享要求。分发前请核对 [LICENSE](LICENSE) 和[逐项来源与限制](THIRD_PARTY_NOTICES.md)。

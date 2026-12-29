@@ -55,7 +55,7 @@ Open [Quick Face Studio](http://127.0.0.1:8765/) and drop in [Lihe](examples/qui
 
 <img src="docs/images/quick-face-studio.png" width="740" alt="Quick Face Studio showing Lihe, the facial anchors and native preview frames">
 
-The screenshot uses the [calibrated Lihe example](examples/quick-face-bust/README.md). NumPy and manual placement work offline. Optional MediaPipe inference runs in the browser only. To rebuild the sample on Linux with GNU patch, CMake and sanitizer support, run `python3 examples/quick-face-bust/build.py`.
+The screenshot uses the [calibrated Lihe example](examples/quick-face-bust/README.md). NumPy and manual placement work offline. Optional MediaPipe inference runs in the browser only. To rebuild the sample on Linux with CMake and sanitizer support, run `python3 examples/quick-face-bust/build.py`.
 
 [Quick Face Showcase](projects/quick_face_showcase/README.md) cycles through ten calibrated portraits on ESP32-S31 with eight expressions (idle, speak, happy, sparkle, shy, surprised, angry, and teary). Speech is driven by a synthetic level envelope. No speech service or XiaoZhi submodule is required.
 
@@ -112,12 +112,16 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repository includes a **2.5D skeletal stage pipeline** (`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`) built on `emote_motion`. It drives full-body dances and lip-sync from pre-packed VMD/VRMA motion banks and live Bluetooth A2DP beat/vocal analysis. Both previews below are rendered by the same native C player on the same dance bank:
 
-| Xingge · Native EMS1 | Ningxiaoyou · Canonical RIG2 |
+| Xiaoyou · Native EMS1 | Ningxiaoyou · Canonical RIG2 |
 | :---: | :---: |
-| ![Xingge dancing, singing and turning on the live stage](docs/images/stage-tianyi.gif) | ![Ningxiaoyou dancing and turning with RIG2 and shared hand poses](docs/images/stage-ningxiaoyou.gif) |
+| ![Xiaoyou dancing, singing and turning on the live stage](docs/images/stage-tianyi.gif) | ![Ningxiaoyou concert preview rendered on the host](docs/images/stage-ningxiaoyou.gif) |
 | Legacy 16-view native EMS1 example with twin-tail physics and vowel patches | Pre-baked layered PNG RIG2 + shared HND1 hand poses |
 
-Stage character art and offline motion banks are for non-commercial technical demonstrations only; the native EMS1 demo role is slated to be replaced with an original character. [Asset notices](THIRD_PARTY_NOTICES.md)
+Stage character art is for non-commercial technical demonstrations only; the four stage dance banks are retargeted from [exptech/g1-moves](https://huggingface.co/datasets/exptech/g1-moves) ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)), and the idle motion bank is original procedural choreography generated in this repository (Apache-2.0). [Asset notices](THIRD_PARTY_NOTICES.md)
+
+[Ningxiaoyou’s concert example](examples/rig2/README.md#concert) includes the layered model, hand poses and stage, with a fixed full-body shot and a moving camera.
+
+Both performers can also use the [canonical RIG2 pipeline](examples/rig2/README.md#双-rig2-舞台) with the Xiaoyou atlas and Ningxiaoyou’s Starlight Garden concert rig.
 
 The stage switches live between both formats. See [Bluetooth stage build notes](projects/tianyi_stage/README.md), [RIG2 examples](examples/rig2/README.md), [shared HND1 hand poses](examples/rig2-hands/README.md), and [RIG2 packaging notes](tools/rig2/registered_art.md).
 
@@ -125,7 +129,7 @@ The stage switches live between both formats. See [Bluetooth stage build notes](
 python3 -m pip install -r tools/rig2/requirements.txt
 cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
 cmake --build build/stage-check --target stage_vmd_test stage_inject -j
-python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/manifest.json build/stage-check/ning.rig2
+python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json build/stage-check/ning.rig2
 build/stage-check/stage_vmd_test projects/tianyi_stage/wardrobe/tianyi_live.ems1 projects/tianyi_vmd/main build/stage-check/ning.rig2 --expect-mouth
 ```
 
@@ -162,6 +166,8 @@ Try this in a client that discovers repository skills.
 
 > Use $kinetic2d-quick-face to make an EMS1 portrait from this image. Show the idle, blink, quiet and open-mouth frames. Check the bangs and mouth line before any device update.
 
+Start with the [CLI guide](docs/cli.md) and [routing skill](.agents/skills/kinetic2d/SKILL.md) to identify assets and rebuild projects. The [RIG2 stage skill](.agents/skills/kinetic2d-rig2-stage/SKILL.md) covers role switching, hands, texture density comparisons and [device measurements](docs/stage-hardware-review.md).
+
 [Quick Face skill](.agents/skills/kinetic2d-quick-face/SKILL.md) covers calibration, review and registration. [Motion Rig skill](.agents/skills/kinetic2d-motion-rig/SKILL.md) covers layered SVG scenes and multi-view tests.
 
 ## Runtime and licensing
@@ -188,4 +194,4 @@ flowchart LR
 
 Quick Face and Motion Rig compile to EMS1, while the 2.5D stage bakes layered PNG atlases into RIG2. All three render through the same [C11 runtime](components/emote_motion/README.md) into your RGB565 framebuffer. See [integration notes](docs/integration.md) for host tests and input handling.
 
-The engine and tools use Apache-2.0. The XiaoZhi integration includes MIT and Apache-2.0 code. Some artwork is restricted to non-commercial demonstrations, and Dafeiyu has attribution and share-alike terms. Check [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) before redistributing assets.
+The engine and tools use Apache-2.0, the retargeted stage dance banks use CC-BY-4.0, and the XiaoZhi integration includes MIT and Apache-2.0 code. Some artwork is restricted to non-commercial demonstrations, and Dafeiyu has attribution and share-alike terms. Check [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) before redistributing assets.

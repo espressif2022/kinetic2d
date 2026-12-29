@@ -32,7 +32,7 @@ python3 tools/quick_face/serve.py
 1. 拖入正面立绘（透明底 PNG 效果最佳）；若自动定位未命中，依次点击画面**左眼 → 右眼 → 嘴中心**。
 2. 在主画布中切换 `idle / speak / happy / shy / surprise / sad ...` 动作，播放试听音频或上传自定义语音预览实时口型，**按住拖动**画布预览 2.5D 头部跟随。
 3. 在下方四格实帧面板中，可拖框调整闭眼范围、用画笔保护前发、点击嘴中心微调口型，或导出/导入局部精修 PNG。
-4. 点击 **保存并校验出包** 后即可下载 `<name>_portrait.ems1`。
+4. 点击 **重编并保存** 后可下载 EMS1 或工程 ZIP。缺少原生渲染器时预览标为静态模拟，装好后重新保存会刷新。原生加载和生成实帧后仍需人工检查。
 
 ![栗禾校准示例的 Studio 预览](../../docs/images/quick-face-studio.png)
 
@@ -47,6 +47,25 @@ python3 tools/quick_face/quick_face.py portrait.png -o my_avatar_portrait.ems1 \
   --anchors 200,190,280,190,240,238 --gate
 ```
 
+### 配方和工程交接
+
+Studio 中先选择 JSON 配方，再选择立绘。也可以拖入已导出的工程 ZIP。以下命令从仓库根目录运行。
+
+```sh
+E=examples/quick-face-bust
+Q=tools/quick_face/quick_face.py
+python3 "$Q" "$E/lihe.png" --recipe "$E/calibration.json" --gate \
+  -o build/lihe.ems1 --project-zip build/lihe.zip
+python3 "$Q" build/lihe.zip -o build/rebuilt.ems1
+cmp build/lihe.ems1 build/rebuilt.ems1
+```
+
+`kinetic2d.quick-face/1` 记录 480 像素舞台上的眼嘴锚点、眼框、保护区、笔画、修图、眼睑和动作参数。支持没有版本字段的旧栗禾配方，字段范围和默认值见 [recipe.py](recipe.py)。旧工作区可重新保存后导出，只有 480 像素源图时无法找回原分辨率。
+
+ZIP 含 `source.png`、`recipe.json`、SVG、场景、纹理、四格预览、成品及带编译版本和成品 SHA-256 的元数据。可选 `--include-original` 或网页“含原尺寸图片”额外附上按 EXIF 方向归一化的原尺寸 PNG。默认包也包含可辨认的角色图片。网页上传上限 16 MiB，大包请走 CLI。
+
+回导只使用图片、配方和参考摘要。编译版本变化或另行编辑源场景可能导致摘要不一致，此时回导会停止。要保留手改 SVG、纹理和动作，请将可信 ZIP 解压后用 `python3 tools/compile_scene.py <目录>/avatar.scene.json --all-views --ems1 build/edited.ems1`。更换原画时可单独取出配方重新校准。
+
 ## 4. 从实际 EMS1 复检
 
 CLI 没有指定锚点时用 NumPy 定位。MediaPipe 仅在装好模型的浏览器编辑器中使用。网页保存时会试渲染，仍需对导出文件单独运行 portrait 检查。检查依赖 CMake、C 编译器、ASan 和 UBSan。
@@ -59,6 +78,12 @@ python3 tools/quick_face/review_portrait.py my_avatar_portrait.ems1 -o build/rev
 打开 `build/review/index.html` 查看待机、闭眼、轻声、张嘴和回正。预览要求先编译 rig_frame。若角色使用自定义眨眼时间，请按实际轨道取帧。检查全部十个内置角色可将输入换成 `projects/quick_face_showcase/assets/*.ems1`。
 
 ## 5. 注册到项目
+
+先给下列命令加 `--dry-run` 查看路径、试打包字节和分区余量。缺依赖或容量不足会停止。注册和打包在 Linux 主机运行，需 CMake、带 ASan/UBSan 的主机 C 编译器和目录锁支持。
+
+- Showcase 使用工程配置的字库，也可用 `--font-file` 传入实际的 `font_noto_sans_common_16_4.bin`。新 Roster 条目按模型已有片段生成播放列表。Quick Face 播放器还支持三个合成表情。
+- 小智需要先执行 `projects/xiaozhi_dafeiyu/build.sh`，或运行 `prepare.py` 后用 `--base-assets` 指定同配置的 `generated_assets.bin`。试包保留基准镜像中的语音模型、分页字库等固定资源，重新打包当前衣柜。切换配置后应重建基准。
+- 更新时先暂存并试包，再替换模型和目录。普通写入异常会回滚。如果进程被中断且保留了 `.register-*/pending.json`，请先核对该清单、同目录 `original/` 备份及正式目录。恢复旧文件，移走备份中不存在的新增文件，确认恢复后再移走暂存目录并重试。
 
 - **添加到 [Quick Face Showcase](../../projects/quick_face_showcase/README.md)**。新角色使用单视角、空皮肤名和 0.83 缩放，默认轮播待机和说话。可在对应条目的 `opening_actions` 追加模型已有的动作。
 
@@ -89,3 +114,7 @@ python3 tools/quick_face/register_avatar.py my_avatar_portrait.ems1 \
 ## 6. 回归与审片
 
 Host CI 检查十个示例的眼区和嘴区是否有预期的亮度变化，待机结束时是否回正。每次运行还会生成 `portrait-review` 归档。解压后打开 `index.html` 查看栗禾重编结果和内置胸像。区域变化检查不能判断眼皮形状是否自然，仍需查看实帧。
+
+### 动作配方的覆盖顺序
+
+`head_y_gain` 和 `roll_gain` 作用于所有含对应轨道的动作。`lean` 只替换指定动作的 `body_lean` 轨道，缺失时新增一条。其余动作保留内置侧摆。旧配方同时使用增益和局部侧摆时，重编后请复查其他动作的幅度。

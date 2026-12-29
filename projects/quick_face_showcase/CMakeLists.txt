@@ -51,6 +51,10 @@ add_custom_command(
             --font-file "${ROSTER_FONT_FILE}"
     DEPENDS
         "${PACK_ASSETS_SCRIPT}"
+        "${CMAKE_CURRENT_LIST_DIR}/../../tools/showcase_assets.py"
+        "${CMAKE_CURRENT_LIST_DIR}/../../tools/catalog_release.py"
+        "${CMAKE_CURRENT_LIST_DIR}/../../tools/avatar_ems1_gate.py"
+        "${CMAKE_CURRENT_LIST_DIR}/../../tools/release_io.py"
         ${ROSTER_ASSET_INPUTS}
         "${ROSTER_FONT_FILE}"
     COMMENT "Packing Quick Face portraits and CJK font into assets.bin"

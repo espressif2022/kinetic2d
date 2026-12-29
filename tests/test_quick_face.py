@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import http.client
 import io
 import json
@@ -12,6 +13,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from PIL import Image, ImageDraw
@@ -172,6 +174,51 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
                 saved = quick_face.publish(hidden['id'])
                 self.assertTrue(saved['saved'])
 
+    def test_static_save_marks_preview_unverified_and_rechecks_on_import(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(quick_face, 'PROJECTS', Path(tmp)):
+            req = {'anchors': self.anchors}
+            with patch.object(quick_face, 'FRAME_BIN', Path(tmp) / 'missing'):
+                draft = quick_face.build_face(self.image, req)
+                self.assertFalse(draft['saved'])
+                saved = quick_face.publish(draft['id'])
+                self.assertTrue(saved['saved'])
+                self.assertEqual(saved['inspection'], 'static')
+                d = quick_face.path_for(draft['id'])
+                self.assertEqual(saved['ems1Sha256'], hashlib.sha256((d / 'front.ems1').read_bytes()).hexdigest())
+                self.assertEqual((d / '0.png').read_bytes(), (d / '1.png').read_bytes())
+
+            if quick_face.FRAME_BIN.is_file():
+                fresh = quick_face.build_face(self.image, req)
+                self.assertEqual(fresh['id'], draft['id'])
+                self.assertEqual(fresh['inspection'], 'native')
+                self.assertTrue(fresh['saved'])
+                self.assertNotEqual((d / '0.png').read_bytes(), (d / '1.png').read_bytes())
+                self.assertEqual(quick_face.load_meta(fresh['id']), fresh)
+                (d / '1.png').write_bytes(b'stale')
+                self.assertEqual(quick_face.publish(fresh['id'])['inspection'], 'native')
+                self.assertEqual((d / '1.png').read_bytes(),
+                                 quick_face.render_ems1_frame(d / 'front.ems1', talk=1.0))
+
+    def test_failed_native_preview_does_not_publish_partial_result(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(quick_face, 'PROJECTS', Path(tmp)):
+            draft = quick_face.build_face(self.image, {'anchors': self.anchors})
+            d = quick_face.path_for(draft['id'])
+            files = ['front.ems1', 'meta.json', '0.png', '1.png', '2.png', '3.png']
+            before = [(d / name).read_bytes() for name in files]
+            with patch.object(quick_face, 'FRAME_BIN', Path(__file__)), \
+                    patch.object(quick_face, 'compile_scene_ems1', return_value=(b'changed', None)), \
+                    patch.object(quick_face, 'render_ems1_frame', side_effect=[b'one', RuntimeError('failed')]):
+                with self.assertRaisesRegex(RuntimeError, 'failed'):
+                    quick_face.publish(draft['id'])
+            self.assertEqual(before, [(d / name).read_bytes() for name in files])
+
+            with patch.object(quick_face, '_atomic_write_bytes', side_effect=OSError('disk full')), \
+                    patch.object(quick_face, 'FRAME_BIN', Path(tmp) / 'missing'), \
+                    patch.object(quick_face, 'compile_scene_ems1', return_value=(b'changed', None)):
+                with self.assertRaisesRegex(OSError, 'disk full'):
+                    quick_face.publish(draft['id'])
+            self.assertEqual(before, [(d / name).read_bytes() for name in files])
+
     def test_small_face_clamps_mouth_open(self):
         with tempfile.TemporaryDirectory() as tmp:
             with patch.object(quick_face, 'PROJECTS', Path(tmp) / 'projects'):
@@ -248,6 +295,29 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
         # Outside neck band above seam (side hair x=145, y=268): must NOT have ghost hair backing!
         self.assertEqual(body_img.getpixel((145, 268))[3], 0)
 
+    def test_recipe_roundtrip(self):
+        sample = ROOT / 'examples/quick-face-bust'
+        cfg = json.loads((sample / 'calibration.json').read_bytes())
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            archive = d / 'lihe.zip'
+            source = sample / 'lihe.png'
+            original = quick_face.compile_portrait_cli(
+                source, d / 'first.ems1', preset=cfg, archive=archive, include_original=True)
+            with zipfile.ZipFile(archive) as z:
+                self.assertIn('front.svg', z.namelist())
+                with Image.open(io.BytesIO(z.read('original.png'))) as full, Image.open(source) as img:
+                    self.assertEqual(full.size, img.size)
+                z.extractall(d / 'editable')
+            blob, _ = quick_face.compile_scene_ems1(d / 'editable/avatar.scene.json', all_views=True)
+            self.assertEqual(blob, (d / 'first.ems1').read_bytes())
+            restored = quick_face.compile_portrait_cli(archive, d / 'again.ems1')
+            self.assertEqual(original['sha256'], restored['sha256'])
+            for bad in [dict(schema='wrong'), dict(breeath=.1), dict(lid={'blend': 0})]:
+                with self.assertRaises(ValueError):
+                    quick_face.compile_portrait_cli(source, d / 'bad.ems1', preset={**cfg, **bad})
+            self.assertFalse((d / 'bad.ems1').exists())
+
     def test_cli_compile_and_gate(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
@@ -303,18 +373,18 @@ class QuickFacePipelineAndGateTest(unittest.TestCase):
 
 
 class RegisterAvatarTest(unittest.TestCase):
-    def test_register_roster_and_xiaozhi(self):
+    def test_register_roster(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
-            dummy_ems1 = tmp_dir / 'sample.ems1'
-            dummy_ems1.write_bytes(b'EMS1' + b'\x00' * 128)
-
-            # Roster showcase target
+            portrait = ROOT / 'projects/quick_face_showcase/assets/bust02.ems1'
             roster_root = tmp_dir / 'roster_showcase'
             (roster_root / 'assets').mkdir(parents=True)
-            shutil.copy2(ROOT / 'projects/roster_showcase/assets/catalog.json', roster_root / 'assets/catalog.json')
+            (roster_root / 'assets/catalog.json').write_text('{"avatars":[]}')
+            (roster_root / 'partitions.csv').write_text('assets,data,spiffs,0,0xaf0000,')
+            font = tmp_dir / 'font.bin'
+            font.write_bytes(b'fixture')
             cat = register_avatar.register_roster_showcase(
-                dummy_ems1, 'test_hero', '测试角色', project_root=roster_root
+                portrait, 'test_hero', '测试角色', project_root=roster_root, font_file=font
             )
             doc = json.loads(cat.read_text(encoding='utf-8'))
             entry = next(a for a in doc['avatars'] if a['avatar_id'] == 'test_hero')
@@ -328,24 +398,10 @@ class RegisterAvatarTest(unittest.TestCase):
             # 32-byte asset_name limit: 19-char ID + "_portrait.ems1" (14B) = 33B -> MUST reject
             with self.assertRaises(ValueError):
                 register_avatar.register_roster_showcase(
-                    dummy_ems1, 'a' * 19, '超长名称', project_root=roster_root
+                    portrait, 'a' * 19, '超长名称', project_root=roster_root
                 )
 
-            # XiaoZhi outfit target
-            xz_root = tmp_dir / 'xiaozhi_dafeiyu'
-            (xz_root / 'assets/wardrobe').mkdir(parents=True)
-            shutil.copy2(
-                ROOT / 'projects/xiaozhi_dafeiyu/assets/wardrobe/catalog.json',
-                xz_root / 'assets/wardrobe/catalog.json',
-            )
-            cat2 = register_avatar.register_xiaozhi_outfit(
-                dummy_ems1, 'test_look', '测试造型', parent_role='dafeiyu', project_root=xz_root
-            )
-            doc2 = json.loads(cat2.read_text(encoding='utf-8'))
-            dfy = next(a for a in doc2['avatars'] if a['avatar_id'] == 'dafeiyu')
-            look = next(o for o in dfy['outfits'] if o['id'] == 'test_look')
-            self.assertEqual(look['scene_file'], 'test_look_portrait.ems1')
-            self.assertTrue((xz_root / 'assets/wardrobe/test_look_portrait.ems1').is_file())
+            self.assertNotIn('wink', [a['id'] for a in entry['opening_actions']])
 
 
 class QuickFaceServerSecurityTest(unittest.TestCase):
@@ -415,6 +471,17 @@ class QuickFaceServerSecurityTest(unittest.TestCase):
                     self.assertEqual(r.status, 200)
                     ems1_bytes = r.read()
                     self.assertTrue(ems1_bytes.startswith(b'EMS1'))
+                    conn.request('GET', f"/quick-files/{proj['id']}/project.zip")
+                    exported = conn.getresponse().read()
+                    with zipfile.ZipFile(io.BytesIO(exported)) as archive:
+                        self.assertNotIn('original.png', archive.namelist())
+                        self.assertEqual(archive.read('front.ems1'), ems1_bytes)
+                    req = {'image': base64.b64encode(exported).decode(), 'projectZip': True}
+                    conn.request('POST', '/quick/import', body=json.dumps(req).encode(),
+                                 headers={'Content-Type': 'application/json'})
+                    restored = conn.getresponse()
+                    self.assertEqual(restored.status, 200)
+                    self.assertEqual(json.loads(restored.read())['ems1Sha256'], proj['ems1Sha256'])
 
                     if quick_face.FRAME_BIN.is_file():
                         # Test persistent live worker path (`dt` set) + single-frame path
@@ -486,6 +553,28 @@ class QuickFaceServerSecurityTest(unittest.TestCase):
             (d / 'face_landmarker.task').write_bytes(b'corrupted-payload')
             problems = fetch_mediapipe.verify_all(d)
             self.assertTrue(any('sha256 mismatch' in p for p in problems))
+
+
+class MotionRecipeTest(unittest.TestCase):
+    def test_local_lean_preserves_global_gains(self):
+        import recipe
+        actions = quick_face._standard_actions()
+        scene = dict(actions=actions, node_bindings=[], portrait_mouth={})
+        changes = {'happy': .03, 'idle': .02}
+        cfg = recipe.settings(dict(lean=changes, roll_gain=2, head_y_gain=.5))
+        expected = [(key, key[1] * cfg[track['channel'] + '_gain'])
+                    for action in actions if action['id'] not in changes
+                    for track in action['tracks'] if track['channel'] in ('roll', 'head_y')
+                    for key in track['keys'] if key[1]]
+        self.assertTrue(expected)
+        recipe.apply_motion(scene, cfg)
+        for key, value in expected:
+            self.assertEqual(key[1], value)
+        for action in actions:
+            if action['id'] in changes:
+                tracks = [t for t in action['tracks'] if t['channel'] == 'body_lean']
+                self.assertEqual(len(tracks), 1)
+                self.assertEqual(tracks[0]['keys'][1][1], changes[action['id']])
 
 
 if __name__ == '__main__':

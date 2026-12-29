@@ -16,12 +16,12 @@
     "presentations": {
       "zh-CN": {
         "name": "星夜舞台",
-        "description": "连接蓝牙，听你喜欢的歌，看天依跟着节奏巡台。也可以切换灯光，欣赏自由舞蹈，或打开桌面时钟。",
+        "description": "连接蓝牙，听你喜欢的歌，看小悠跟着节奏巡台。也可以切换灯光，欣赏自由舞蹈，或打开桌面时钟。",
         "font": "build/ideas-input/NotoSansSC-Medium.otf"
       },
       "en": {
         "name": "Live Stage",
-        "description": "Connect a Bluetooth player and watch Tianyi dance. Choose a lighting palette, try free dance or set the desk clock.",
+        "description": "Connect a Bluetooth player and watch Xiaoyou dance. Choose a lighting palette, try free dance or set the desk clock.",
         "font": "build/ideas-input/NotoSansSC-Medium.otf"
       }
     }
