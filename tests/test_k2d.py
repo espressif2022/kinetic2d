@@ -310,7 +310,7 @@ class K2dCli(unittest.TestCase):
                 os.utime(art / 'rest.png', (future, future))
                 rebuilt_art = subprocess.run(['ninja', '-C', str(bld)], check=True, capture_output=True, text=True)
                 self.assertNotIn('no work to do', rebuilt_art.stdout)
-                future += 2
+                future = max(future, (bld / 'assets.bin').stat().st_mtime) + 2
                 os.utime(art / 'palms.png', (future, future))
                 rebuilt_hand = subprocess.run(['ninja', '-C', str(bld)], check=True, capture_output=True, text=True)
                 self.assertNotIn('no work to do', rebuilt_hand.stdout)
