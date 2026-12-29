@@ -16,6 +16,8 @@
     - Bank 1 (`sway`)：`dance/J_Dance23_MidnightSun/capture/J_Dance23_MidnightSun.bvh`（SHA-256 `b3683fbe1b12c5b146160dfe06b4d376bcc6bebebe8c322ba110d108be5263ef`）
     - Bank 2 (`spark`)：`dance/J_Dance5_Hype/capture/J_Dance5_Hype.bvh`（SHA-256 `ec51fc60154e8c011e1da3b3f1327c07419552fd47be5f5419330d0d2fecf76c`）
     - Bank 3 (`starlight`)：`dance/J_Dance19_LetsGO/capture/J_Dance19_LetsGO.bvh`（SHA-256 `0d5293d9ed2cc567408392321bc26837a3730c2edc78a18fd8d7c03d7ffeb8cc`）
+    - Bank 4 (`salsa`)：`dance/J_Dance2_Salsa/capture/J_Dance2_Salsa.bvh`（SHA-256 `a73461e17dc470956f150e4921028cd0158590b2d20ff4a1efc83f02b29f684e`）
+    - Bank 5 (`shuffle`)：`dance/J_Dance17_Shuffle/capture/J_Dance17_Shuffle.bvh`（SHA-256 `f644570f5ac8a576a75c2c99793c51f1ba099dd82d914e9a7cd881122ae3eb17`）
 
 ## 角色美术与 `.ems1` 演示资产（严禁用于商业用途）
 

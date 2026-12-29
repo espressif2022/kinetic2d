@@ -1,4 +1,5 @@
 #include "dance_clock.h"
+#include "stage_bank_count.h"
 #include <algorithm>
 #include <cmath>
 #ifdef ESP_PLATFORM
@@ -34,7 +35,7 @@ uint32_t sample_time(const Clip& clip, float phase) {
 
 namespace {
 #include "phrase_table.inc"
-constexpr const char *names[] = {"groove","sway","spark","starlight"};
+constexpr const char *names[] = {"groove","sway","spark","starlight","salsa","shuffle"};
 }
 
 unsigned DanceClock::next_random() {
@@ -82,14 +83,14 @@ DanceFrame DanceClock::sequence(MusicTime audio) {
         // spark and groove. Keep the pose-distance penalty within each pool.
         float total = 0;
         const unsigned last = bank;
-        for (unsigned b=0; b<4; ++b) {
+        for (unsigned b=0; b<bank_count; ++b) {
             if (reset && audio.manual) {
-                if (b != audio.track%4) continue;
+                if (b != audio.track%bank_count) continue;
             } else {
                 if (!reset && b == last) continue;
-                if (strength < .26f && (b == 0 || b == 2)) continue;
-                if (strength >= .26f && strength < .60f && b == 2) continue;
-                if (strength >= .60f && b != 0 && b != 2) continue;
+                if (strength < .26f && (b != 1 && b != 3)) continue;
+                if (strength >= .26f && strength < .60f && (b == 2 || b == 5)) continue;
+                if (strength >= .60f && b != 0 && b != 2 && b != 4 && b != 5) continue;
             }
             for (unsigned s=0; s+blocks<=5; ++s) {
                 float motion = 0;

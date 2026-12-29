@@ -1,5 +1,6 @@
 #include "stage_vmd.h"
 #include "dance_clock.h"
+#include "stage_bank_count.h"
 #include "demo.h"
 
 #ifdef ESP_PLATFORM
@@ -29,12 +30,12 @@ int64_t g_start_us = 0;
 }  // namespace
 
 extern "C" void stage_vmd_init(uint32_t seed) {
-    g_clock = DanceClock(true, seed ? seed : 1u);
+    g_clock = DanceClock(true, seed ? seed : 1u, demo_bank_count());
 #if !defined(ESP_PLATFORM) || defined(CONFIG_TIANYI_STAGE_CORRECTIONS)
     g_clock.enable_stage_cuts();
 #endif
     g_manual = false;
-    g_track = seed & 3u;
+    g_track = seed % demo_bank_count();
     g_generation = 1u;
     g_beat_accum = 0.0f;
     g_was_running = false;
@@ -46,7 +47,7 @@ extern "C" void stage_vmd_init(uint32_t seed) {
 
 extern "C" void stage_vmd_next_bank(void) {
     g_manual = true;
-    g_track = (g_track + 1u) & 3u;
+    g_track = (g_track + 1u) % demo_bank_count();
     ++g_generation;
 }
 

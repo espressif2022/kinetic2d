@@ -73,7 +73,7 @@ class BankSpec:
         return f"{G1_MOVES_REPO}/resolve/{G1_MOVES_REVISION}/{self.repo_relpath}"
 
 
-# Four contrasting real-dancer pop/stage choreography banks (Jasmine Coro, CC-BY-4.0):
+# Six contrasting real-dancer pop/stage choreography banks (Jasmine Coro, CC-BY-4.0):
 #   Bank 0 (groove):    upbeat pop groove with 355 deg spin
 #   Bank 1 (sway):      graceful lyrical stage passage
 #   Bank 2 (spark):     high-energy chorus with wide travel & 357 deg spin
@@ -115,6 +115,10 @@ BANK_SPECS: tuple[BankSpec, ...] = (
         max_root_x=5.5,
         smooth_win=9,
     ),
+    BankSpec(label="salsa", clip="J_Dance2_Salsa",
+             sha256="a73461e17dc470956f150e4921028cd0158590b2d20ff4a1efc83f02b29f684e", start_s=15.5),
+    BankSpec(label="shuffle", clip="J_Dance17_Shuffle",
+             sha256="f644570f5ac8a576a75c2c99793c51f1ba099dd82d914e9a7cd881122ae3eb17", start_s=11.75),
 )
 
 # Exact symmetric Savitzky-Golay FIR weights (polyorder 2/3, zero phase lag)
@@ -475,8 +479,8 @@ def retarget_all(
     update_tables: bool = True,
 ) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
-    all_keys = np.zeros((4, FRAMES, BONES, 7), dtype="<i2")
-    all_fingers = np.zeros((4, FRAMES, 10), dtype="u1")
+    all_keys = np.zeros((len(BANK_SPECS), FRAMES, BONES, 7), dtype="<i2")
+    all_fingers = np.zeros((len(BANK_SPECS), FRAMES, 10), dtype="u1")
 
     for b, spec in enumerate(BANK_SPECS):
         bvh_path = resolve_source(spec, source_dir, download=download)
@@ -514,7 +518,7 @@ def main() -> None:
         "--source-dir",
         type=Path,
         required=True,
-        help="Directory holding the 4 pinned exptech/g1-moves BVH files (or destination when using --download)",
+        help="Directory holding the pinned exptech/g1-moves BVH files (or destination when using --download)",
     )
     parser.add_argument(
         "--out",

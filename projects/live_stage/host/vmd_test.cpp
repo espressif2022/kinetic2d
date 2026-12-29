@@ -195,7 +195,7 @@ int main(int argc, char **argv) {
                 unsigned selected = pose.ms/20000;
                 if (i && i%(8*samples)) assert(selected == previous);
                 if (beat < 24 || beat >= 40) assert(selected == 1 || selected == 3);
-                if (beat >= 24 && beat < 34) assert(selected == 0 || selected == 2);
+                if (beat >= 24 && beat < 34) assert(selected == 0 || selected == 2 || selected == 4 || selected == 5);
                 previous = selected;
             }
             assert(clock.update({2, 2, 0, .1f, 90, true}, 0).ms/20000 == 2);
@@ -204,7 +204,7 @@ int main(int argc, char **argv) {
             DanceClock energy(true, seed);
             auto first = energy.update({1, 1, 0, .85f, 120}, 0).ms/20000;
             auto next = energy.update({1, 1, 8, .85f, 120}, 0).ms/20000;
-            assert((first == 2 && next == 0) || (first == 0 && next == 2));
+            assert(first != next && first != 1 && first != 3 && next != 1 && next != 3);
         }
     }
 
@@ -255,11 +255,11 @@ int main(int argc, char **argv) {
     if (!primary_rig || expect_mouth) assert(mouth_diff > 15);
 
     // First selection is automatic. Request a known bank before testing manual cycling.
-    stage_vmd_init(3);
+    stage_vmd_init(5);
     stage_vmd_next_bank();
-    /* 3. Verify 4-bank cycling & distinct dance frames. */
-    uint16_t bank_hashes[4][480 * 480 / 480];
-    for (unsigned bank = 0; bank < 4; ++bank) {
+    /* 3. Verify six-bank cycling & distinct dance frames. */
+    uint16_t bank_hashes[6][480 * 480 / 480];
+    for (unsigned bank = 0; bank < 6; ++bank) {
         assert(stage_vmd_bank_index() == bank);
         stage_fx_draw_backdrop(fb_a, bg, 3.0f, &fx);
         stage_vmd_step(true, 50.0f, 12.5f + bank * 2.0f, 0.8f, 0.4f, 0.2f, 0.7f, 0.0f, bank == 1, 0.05f, fb_a);
