@@ -48,9 +48,9 @@ class K2dCli(unittest.TestCase):
             self.assertFalse(data["source_available"])
             self.assertEqual(renamed.read_bytes(), before)
 
-    def test_validate_rejects_bust_for_tianyi_stage(self):
+    def test_validate_rejects_ems1_for_tianyi_stage(self):
         data = self.payload(self.invoke("validate", PORTRAIT, "--target", "tianyi_stage"), False)
-        self.assertTrue(any("bust" in str(item).lower() or "胸像" in str(item)
+        self.assertTrue(any("rig2" in str(item).lower()
                             for item in data["diagnostics"]))
 
     def test_inspect_concert_reports_missing_rest_png(self):
@@ -82,11 +82,13 @@ class K2dCli(unittest.TestCase):
         self.assertEqual(CATALOG.read_bytes(), before)
 
 
-    def test_native_stage_accepts_full_ems1(self):
-        native = ROOT / 'projects/tianyi_stage/wardrobe/tianyi_live.ems1'
-        data = self.payload(self.invoke('validate', native, '--target', 'tianyi_stage'), True)
-        self.assertEqual(data['views'], 32)
+    def test_stage_accepts_xiaoyou_rig2_and_hands(self):
+        xiaoyou = ROOT / 'examples/rig2/xiaoyou/manifest.json'
+        data = self.payload(self.invoke('validate', xiaoyou, '--target', 'tianyi_stage'), True)
         self.assertIn('native_stage_load', data['checks'])
+        palms = ROOT / 'examples/rig2/ningxiaoyou/palms.json'
+        hand_data = self.payload(self.invoke('validate', palms, '--target', 'tianyi_stage'), True)
+        self.assertIn('native_stage_load', hand_data['checks'])
 
     def test_bad_option_is_json_and_register_needs_explicit_intent(self):
         self.payload(self.invoke('validate', PORTRAIT, '--target', 'wrong'), False)

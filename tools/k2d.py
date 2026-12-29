@@ -118,7 +118,7 @@ def inspect(path, r):
         r['source_available'] = True
     r['candidate_targets'] = {
         'quick_face': ['ems1', *SHOWCASES], 'motion_rig': ['ems1', *SHOWCASES],
-        'ems1': ['ems1', *SHOWCASES, 'tianyi_stage'],
+        'ems1': ['ems1', *SHOWCASES],
         'rig2': ['tianyi_stage'], 'hands': ['tianyi_stage']
     }.get(route, []) if r['source_available'] or kind in ('ems1', 'rig2', 'hnd1') else []
     r['checks'].append('input_type')
@@ -256,20 +256,8 @@ def run_ems(path, kind, args, work, r):
     target = args.target
     r['runtime_sha256'] = rig.digest(data)
     r['budget']['runtime_bytes'] = len(data)
-    if target == 'tianyi_stage':
-        files = {name: (BANK / name).read_bytes() for name in rig.BANKS}
-        files['tianyi_live.ems1'] = data
-        files['live_stage.bg'] = rig.stage.read_background(ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg')
-        try:
-            frame = rig.probe(files, r, args.command == 'preview', args.ms)
-        except ValueError as exc:
-            raise ValueError(f'{path.name}: native stage loader rejected EMS1 (bust or missing stage parts)') from exc
-        if frame:
-            from quick_face import _rgb565_to_png
-            return _rgb565_to_png(frame)
-        return data
-    elif target not in (None, 'ems1', *SHOWCASES):
-        raise ValueError(f'EMS1 cannot target {target}')
+    if target not in (None, 'ems1', *SHOWCASES):
+        raise ValueError(f'EMS1 cannot target {target}; tianyi_stage uses RIG2')
     portrait = target == SHOWCASES[0] or kind in ('image', 'quick_zip', 'quick_project')
     mode = 'catalog-portrait' if portrait else 'catalog'
     probe = _run_native(model, mode, None, {}, [])
@@ -453,10 +441,11 @@ def execute(args, r, work):
         if cmd not in ('build', 'validate') or args.target not in (None, 'tianyi_stage'):
             raise ValueError('Hands support build/validate for tianyi_stage')
         from hand_atlas import compile_hands
+        from registered_art import compile_sheet
         data = compile_hands(path) if kind == 'hand_manifest' else path.read_bytes()
         files = {name: (BANK / name).read_bytes() for name in rig.BANKS}
-        files.update({'hands.bin': data, 'tianyi_live.ems1':
-                      (ROOT / 'projects/tianyi_stage/wardrobe/tianyi_live.ems1').read_bytes()})
+        files.update({'hands.bin': data, 'stage_primary.rig2':
+                      compile_sheet(ROOT / 'examples/rig2/xiaoyou/manifest.json')})
         rig.probe(files, r)
     else:
         data = run_ems(path, kind, args, work, r)

@@ -117,25 +117,25 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 除走 `em_scene_player` 的 Quick Face 和 Motion Rig 外，仓库还收录了基于 `emote_motion` 的 **2.5D 骨骼舞台链路**（`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`），用离线 VMD/VRMA 动作包与蓝牙 A2DP 实时节拍/人声分析驱动全身舞蹈与口型。下面两张预览由同一份主机端 C 播放器渲染、共用同一段舞蹈动作：
 
-| 小悠 · 原生 EMS1 | 柠小柚 · 规范化 RIG2 |
+| 小悠 · 规范化 RIG2 | 柠小柚 · 规范化 RIG2 |
 | :---: | :---: |
 | ![小悠在星夜舞台随节拍起舞、闭眼唱歌并转身](docs/images/stage-tianyi.gif) | ![柠小柚演唱会模型的主机渲染](docs/images/stage-ningxiaoyou.gif) |
-| 16 视角原生 EMS1 兼容示例、双马尾物理与五元音口型 | 分层图集离线烘焙 RIG2 + 共享五姿态手型 HND1 |
+| 16 视角分层图集 RIG2、双马尾物理与连续口型表情 | 分层图集离线烘焙 RIG2 + 共享五姿态手型 HND1 |
 
 上述双歌姬舞台角色美术仅作非商业技术演示；四套舞台舞段由 [exptech/g1-moves](https://huggingface.co/datasets/exptech/g1-moves)（[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)）动捕数据重定向生成，待机包为本仓库程序化原创生成（Apache-2.0）。[素材说明](THIRD_PARTY_NOTICES.md)
 
-[柠小柚「星光花园」](examples/rig2/README.md#concert)提供可编辑的人物、手型、舞台和两种镜头的主机预览。
+[柠小柚「星光花园」](examples/rig2/README.md#concert)提供可编辑的人物、手型、舞台和两种镜头的主机预览；[小悠与柠小柚「星光花园」](examples/rig2/README.md#双-rig2-舞台)提供双 RIG2 角色切换与可重编图集。
 
-也可以让两人都走标准 RIG2 路径。[小悠与柠小柚「星光花园」](examples/rig2/README.md#双-rig2-舞台)提供可重编图集和双角色切换测试。
-
-舞台支持实时切换上述两类角色，详见 [蓝牙双歌姬舞台构建说明](projects/tianyi_stage/README.md)、[RIG2 示例](examples/rig2/README.md)、[共享手型 HND1](examples/rig2-hands/README.md) 与 [RIG2 打包说明](tools/rig2/registered_art.md)。
+舞台统一采用规范化 **RIG2** 角色包并支持实时切换双角色，详见 [蓝牙双歌姬舞台构建说明](projects/tianyi_stage/README.md)、[RIG2 示例](examples/rig2/README.md)、[共享手型 HND1](examples/rig2-hands/README.md) 与 [RIG2 打包说明](tools/rig2/registered_art.md)。
 
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
 cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
-cmake --build build/stage-check --target stage_vmd_test stage_inject -j
+cmake --build build/stage-check --target stage_vmd_test stage_concert -j
+ctest --test-dir build/stage-check --output-on-failure
+python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json build/stage-check/xiaoyou.rig2
 python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json build/stage-check/ning.rig2
-build/stage-check/stage_vmd_test projects/tianyi_stage/wardrobe/tianyi_live.ems1 projects/tianyi_vmd/main build/stage-check/ning.rig2 --expect-mouth
+build/stage-check/stage_vmd_test build/stage-check/xiaoyou.rig2 projects/tianyi_vmd/main build/stage-check/ning.rig2 --expect-mouth --expect-blink
 ```
 
 <a id="agent"></a>

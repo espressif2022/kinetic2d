@@ -11,11 +11,6 @@ static inline float clampf_val(float v, float lo, float hi) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-static inline float ease_smooth(float u) {
-    u = clampf_val(u, 0.0f, 1.0f);
-    return u * u * (3.0f - 2.0f * u);
-}
-
 /* Fast integer Q8 RGB565 blend (opacity in 0..256, zero division). */
 static inline uint16_t blend565_q8(uint16_t bg, uint16_t color, int op_q8) {
     if (op_q8 <= 0) return bg;
@@ -73,32 +68,6 @@ static void draw_spark(uint16_t *frame, int x, int y, int size, int opacity) {
         const int alpha = (opacity * (denom - abs(d))) / denom;
         blend_pixel(frame, x, y + d, warm_white, alpha);
         if (d != 0) blend_pixel(frame, x + d, y, warm_white, alpha);
-    }
-}
-
-static void draw_shadow(uint16_t *frame, float x, float y, int rx, int ry, int opacity) {
-    if (opacity <= 0 || rx <= 0 || ry <= 0) return;
-    const int cx = (int)lroundf(x);
-    const int cy = (int)lroundf(y);
-    const int inv_xx_q12 = (4096 + (rx * rx) / 2) / (rx * rx);
-    const int inv_yy_q12 = (4096 + (ry * ry) / 2) / (ry * ry);
-    const int op_q8 = opacity >= 255 ? 256 : opacity;
-    const int y0 = (cy - ry < 0) ? (0 - cy) : -ry;
-    const int y1 = (cy + ry >= kSize) ? (kSize - 1 - cy) : ry;
-    const int x0 = (cx - rx < 0) ? (0 - cx) : -rx;
-    const int x1 = (cx + rx >= kSize) ? (kSize - 1 - cx) : rx;
-    for (int dy = y0; dy <= y1; ++dy) {
-        const int row_q12 = 4096 - dy * dy * inv_yy_q12;
-        if (row_q12 <= 0) continue;
-        uint16_t *dst_row = &frame[(cy + dy) * kSize + cx];
-        for (int dx = x0; dx <= x1; ++dx) {
-            const int w_q12 = row_q12 - dx * dx * inv_xx_q12;
-            if (w_q12 > 0) {
-                const int w2_q12 = (w_q12 * w_q12) >> 12;
-                const int a_q8 = (op_q8 * w2_q12) >> 12;
-                if (a_q8 > 0) dst_row[dx] = blend565_q8(dst_row[dx], 0x3184, a_q8);
-            }
-        }
     }
 }
 
@@ -223,69 +192,6 @@ void stage_fx_draw_backdrop(uint16_t *frame, const uint16_t *bg, float time,
             draw_glow(frame, sx, sy, 5, (i & 1) ? 0x667f : 0x9f7f, sop >> 1);
             draw_spark(frame, sx, sy, 2, sop);
         }
-    }
-}
-
-void stage_fx_draw_shadow(uint16_t *frame, const stage_ems1_t *rig,
-                          float x, float sole_y, bool planted) {
-    x += stage_ems1_channel_value(rig, "stage_x");
-    const float scale = stage_ems1_scale(rig);
-    float left_lift = -scale * stage_ems1_channel_value(rig, "foot_l_y");
-    float right_lift = -scale * stage_ems1_channel_value(rig, "foot_r_y");
-    float l = x + scale * (-17.5f + stage_ems1_channel_value(rig, "foot_l_x"));
-    float r = x + scale * ( 17.5f + stage_ems1_channel_value(rig, "foot_r_x"));
-    if (planted) {
-        /* Side shoe art rests 18 screen pixels above the contact line. */
-        float lx, ly, rx, ry;
-        if (stage_ems1_part_center(rig, "leg_l_shoe", &lx, &ly) &&
-            stage_ems1_part_center(rig, "leg_r_shoe", &rx, &ry)) {
-            l = lx;
-            r = rx;
-            left_lift = sole_y - 18.0f - ly;
-            right_lift = sole_y - 18.0f - ry;
-        }
-    }
-    if (left_lift < 0.0f) left_lift = 0.0f;
-    if (right_lift < 0.0f) right_lift = 0.0f;
-    const float min_foot = left_lift < right_lift ? left_lift : right_lift;
-    const float loft = clampf_val(min_foot, 0.0f, 28.0f);
-    draw_shadow(frame, x + 3.0f, sole_y + 2.0f,
-                34 + (int)(0.35f * loft), 8 + (int)(0.13f * loft), 112 - (int)(2.8f * loft));
-    draw_shadow(frame, l, sole_y, 12, 4, (int)(155.0f * (1.0f - ease_smooth((left_lift) / 8.0f))));
-    draw_shadow(frame, r, sole_y, 12, 4, (int)(155.0f * (1.0f - ease_smooth((right_lift) / 8.0f))));
-}
-
-void stage_fx_draw_live_star(uint16_t *frame, const stage_ems1_t *rig) {
-    const float rel = stage_ems1_channel_value(rig, "held_l_release");
-    if (rel > 0.35f) {
-        float mx, my;
-        if (stage_ems1_part_center(rig, "held_l", &mx, &my)) {
-            const float roll = stage_ems1_channel_value(rig, "held_l_roll");
-            const float env = rel > 1.0f ? 1.0f : rel;
-            draw_glow(frame, (int)lroundf(mx), (int)lroundf(my), 18, 0x6e7f, (int)lroundf(135.0f * env));
-            for (int i = 0; i < 3; ++i) {
-                const float a = roll * 1.25f + (float)i * 2.094395f;
-                const float r = 13.0f + 4.0f * (float)(i & 1);
-                const int sx = (int)lroundf(mx + r * cosf(a));
-                const int sy = (int)lroundf(my + r * sinf(a));
-                draw_spark(frame, sx, sy, (i == 0) ? 4 : 3, (int)lroundf((225.0f - 35.0f * (float)i) * env));
-            }
-        }
-    }
-
-    const float phase = stage_ems1_channel_value(rig, "stage_star");
-    if (phase <= 0.0f || phase >= 1.0f) return;
-    float palm_x, palm_y;
-    if (!stage_ems1_part_center(rig, "arm_r_hand", &palm_x, &palm_y) &&
-        !stage_ems1_part_center(rig, "arm_r_hand_open", &palm_x, &palm_y)) return;
-    const int opacity = (int)lroundf(245.0f * sinf(phase * 3.14159265f));
-    for (int i = 2; i >= 0; --i) {
-        const float u = phase - 0.11f * (float)i;
-        if (u <= 0.0f) continue;
-        const int x = (int)lroundf(palm_x + 3.0f + 59.0f * u);
-        const int y = (int)lroundf(palm_y - 3.0f - 38.0f * u + 9.0f * u * u);
-        draw_glow(frame, x, y, 9 - 2 * i, 0x6e7f, opacity / (3 + i));
-        draw_spark(frame, x, y, 5 - i, opacity / (1 + i));
     }
 }
 

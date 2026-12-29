@@ -112,25 +112,25 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repository includes a **2.5D skeletal stage pipeline** (`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`) built on `emote_motion`. It drives full-body dances and lip-sync from pre-packed VMD/VRMA motion banks and live Bluetooth A2DP beat/vocal analysis. Both previews below are rendered by the same native C player on the same dance bank:
 
-| Xiaoyou · Native EMS1 | Ningxiaoyou · Canonical RIG2 |
+| Xiaoyou · Canonical RIG2 | Ningxiaoyou · Canonical RIG2 |
 | :---: | :---: |
 | ![Xiaoyou dancing, singing and turning on the live stage](docs/images/stage-tianyi.gif) | ![Ningxiaoyou concert preview rendered on the host](docs/images/stage-ningxiaoyou.gif) |
-| Legacy 16-view native EMS1 example with twin-tail physics and vowel patches | Pre-baked layered PNG RIG2 + shared HND1 hand poses |
+| 16-view layered PNG RIG2 with twin-tail physics and continuous facial animation | Pre-baked layered PNG RIG2 + shared HND1 hand poses |
 
 Stage character art is for non-commercial technical demonstrations only; the four stage dance banks are retargeted from [exptech/g1-moves](https://huggingface.co/datasets/exptech/g1-moves) ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)), and the idle motion bank is original procedural choreography generated in this repository (Apache-2.0). [Asset notices](THIRD_PARTY_NOTICES.md)
 
-[Ningxiaoyou’s concert example](examples/rig2/README.md#concert) includes the layered model, hand poses and stage, with a fixed full-body shot and a moving camera.
+[Ningxiaoyou’s concert example](examples/rig2/README.md#concert) includes the layered model, hand poses and stage, with a fixed full-body shot and a moving camera. Both performers use the unified [canonical RIG2 pipeline](examples/rig2/README.md#双-rig2-舞台) with the Xiaoyou atlas and Ningxiaoyou’s Starlight Garden concert rig.
 
-Both performers can also use the [canonical RIG2 pipeline](examples/rig2/README.md#双-rig2-舞台) with the Xiaoyou atlas and Ningxiaoyou’s Starlight Garden concert rig.
-
-The stage switches live between both formats. See [Bluetooth stage build notes](projects/tianyi_stage/README.md), [RIG2 examples](examples/rig2/README.md), [shared HND1 hand poses](examples/rig2-hands/README.md), and [RIG2 packaging notes](tools/rig2/registered_art.md).
+The stage switches live between dual RIG2 roles. See [Bluetooth stage build notes](projects/tianyi_stage/README.md), [RIG2 examples](examples/rig2/README.md), [shared HND1 hand poses](examples/rig2-hands/README.md), and [RIG2 packaging notes](tools/rig2/registered_art.md).
 
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
 cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
-cmake --build build/stage-check --target stage_vmd_test stage_inject -j
+cmake --build build/stage-check --target stage_vmd_test stage_concert -j
+ctest --test-dir build/stage-check --output-on-failure
+python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json build/stage-check/xiaoyou.rig2
 python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json build/stage-check/ning.rig2
-build/stage-check/stage_vmd_test projects/tianyi_stage/wardrobe/tianyi_live.ems1 projects/tianyi_vmd/main build/stage-check/ning.rig2 --expect-mouth
+build/stage-check/stage_vmd_test build/stage-check/xiaoyou.rig2 projects/tianyi_vmd/main build/stage-check/ning.rig2 --expect-mouth --expect-blink
 ```
 
 ## ESP32

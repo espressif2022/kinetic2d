@@ -184,7 +184,7 @@ def validate_stage(files, *, preview=False, ms=0):
         for args in (["-S", host, "-B", build, "-DCMAKE_BUILD_TYPE=Release"],
                      ["--build", build, "--target", "stage_vmd_test", "-j4"]):
             _host_run(["cmake", *args], "Host probe build failed (requires native C/C++ and zlib)")
-    primary = next(n for n in ("stage_primary.rig2", "tianyi_live.ems1", "stage_role.rig2")
+    primary = next(n for n in ("stage_primary.rig2", "stage_role.rig2")
                    if n in files)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -245,39 +245,29 @@ def main():
         help="Optional rig.json or .rig2 bundle to pack as stage_role.rig2 for S31 stage override",
     )
     parser.add_argument("--primary-rig", type=Path,
-                        help="Use a RIG2 primary instead of EMS1. --role-rig then selects a companion.")
+                        help="RIG2 primary manifest or .rig2 (defaults to examples/rig2/xiaoyou/manifest.json).")
     parser.add_argument("--hand-atlas", type=Path, help="Optional HND1 hand atlas (.bin or .json)")
     parser.add_argument("--background", type=Path, help="Optional 480x480 RGB565 ZBG1 backdrop")
-    parser.add_argument("--with-native", action="store_true", help="Keep Tianyi EMS1 alongside --role-rig")
     parser.add_argument("--allow-rig1", action="store_true",
-                        help="Allow a legacy RIG1 via --role-rig only with EMS1 or alone")
+                        help="Allow a legacy RIG1 via --role-rig alone without --primary-rig")
     parser.add_argument("--depfile", type=Path,
                         help="Optional Makefile depfile listing all resolved inputs (including manifest PNG sheets)")
     args = parser.parse_args()
     if args.allow_rig1 and (args.primary_rig or not args.role_rig):
         parser.error("--allow-rig1 requires --role-rig without --primary-rig")
-    if args.primary_rig and args.with_native:
-        parser.error("--primary-rig cannot be combined with --with-native")
-    if args.with_native and not args.role_rig:
-        parser.error("--with-native requires --role-rig")
 
     deps: set[Path] = set()
     labels = project_dir / "main/stage_ui_text.h"
     deps.add(labels.resolve())
-    include_native = args.with_native or not (args.primary_rig or args.role_rig)
+    primary_rig = args.primary_rig
+    if primary_rig is None and args.role_rig is None:
+        primary_rig = ROOT / "examples/rig2/xiaoyou/manifest.json"
     bg = args.background or wardrobe / "live_stage.bg"
     deps.add(bg.resolve())
     raw = read_background(bg)
     entries = [("live_stage.bg", raw)]
-    if include_native:
-        native_path = wardrobe / "tianyi_live.ems1"
-        deps.add(native_path.resolve())
-        native = native_path.read_bytes()
-        if native[:4] != b"EMS1":
-            raise ValueError("Expected native EMS1")
-        entries.append(("tianyi_live.ems1", native))
-    if args.primary_rig is not None:
-        entries.append(("stage_primary.rig2", read_role(args.primary_rig, dependencies=deps)))
+    if primary_rig is not None:
+        entries.append(("stage_primary.rig2", read_role(primary_rig, dependencies=deps)))
     if args.role_rig is not None:
         entries.append(("stage_role.rig2", read_role(args.role_rig, allow_rig1=args.allow_rig1, dependencies=deps)))
     if args.hand_atlas is not None:

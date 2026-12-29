@@ -1,8 +1,8 @@
 # 蓝牙双歌姬舞台（Live Stage · 2.5D 骨骼）
 
-ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP 音箱链路与实时节拍/人声共振峰分析，由 `projects/tianyi_vmd/main/demo.c` 播放离线 VMD/VRMA 舞蹈与待机动作，在 480 × 480 圆屏上同时支持原生 16 视角 EMS1 演示角色（小悠）与规范化 **RIG2** 角色（柠小柚）实时切换。
+ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP 音箱链路与实时节拍/人声共振峰分析，由 `projects/tianyi_vmd/main/demo.c` 播放离线 VMD/VRMA 舞蹈与待机动作，在 480 × 480 圆屏上统一以规范化 **RIG2** 角色包驱动小悠与柠小柚实时切换。
 
-| 小悠 · 原生 EMS1 | 柠小柚 · 规范化 RIG2 |
+| 小悠 · 规范化 RIG2 | 柠小柚 · 规范化 RIG2 |
 | :---: | :---: |
 | ![小悠舞台预览](../../docs/images/stage-tianyi.gif) | ![柠小柚舞台预览](../../docs/images/stage-ningxiaoyou.gif) |
 
@@ -10,7 +10,7 @@ ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP �
 
 ## 两个标准角色
 
-[双 RIG2 示例](../../examples/rig2/README.md#双-rig2-舞台)提供小悠和柠小柚「星光花园」的分层图集、重编及切换验证命令。配置 `TIANYI_PRIMARY_ROLE` 可以用标准 RIG2 替代原生主角色，配置 `TIANYI_SECOND_ROLE` 增加第二位角色。以下默认构建保留原有 EMS1 路径。
+[双 RIG2 示例](../../examples/rig2/README.md#双-rig2-舞台)提供小悠和柠小柚「星光花园」的分层图集、重编及切换验证命令。默认主角色由 `examples/rig2/xiaoyou/manifest.json` 编译打包，配置 `TIANYI_PRIMARY_ROLE` 可替换主角色，配置 `TIANYI_SECOND_ROLE` 增加第二位角色。
 
 ## 主机回归验证
 
@@ -19,26 +19,30 @@ ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP �
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
 cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
-cmake --build build/stage-check --target stage_vmd_test stage_inject -j
+cmake --build build/stage-check --target stage_vmd_test stage_concert -j
 ctest --test-dir build/stage-check --output-on-failure
+python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json build/stage-check/xiaoyou.rig2
 python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json build/stage-check/ning.rig2
 python3 tools/rig2/hand_atlas.py examples/rig2-hands/hand.json build/stage-check/hands.bin
 build/stage-check/stage_vmd_test \
-  projects/tianyi_stage/wardrobe/tianyi_live.ems1 \
+  build/stage-check/xiaoyou.rig2 \
   projects/tianyi_vmd/main \
-  build/stage-check/ning.rig2 --expect-mouth
+  build/stage-check/ning.rig2 --expect-mouth --expect-blink \
+  --hand-atlas build/stage-check/hands.bin
 ```
 
 ## 构建 ESP32-S31 固件
 
-打包需要 Linux 主机的 CMake、C/C++ 编译器和 zlib 开发包。脚本自动构建当前源码的原生加载探针，检查主角、可选副角、手型及动作数据后再替换资源包。默认角色输入为规范化 RIG2 或清单。旧 RIG1 仅可通过脚本显式传入 `--allow-rig1 --role-rig`，可与 `--with-native` 组合，不能用于双 RIG2。此检查针对本次构建的播放器，不证明旧固件或设备内存可用。
+打包需要 Linux 主机的 CMake、C/C++ 编译器和 zlib 开发包。脚本自动构建当前源码的原生加载探针，检查主角、可选副角、手型及动作数据后再替换资源包。默认角色输入为规范化 RIG2 或清单（未指定 `TIANYI_PRIMARY_ROLE` 时默认编译打包小悠 `examples/rig2/xiaoyou/manifest.json`）。旧 RIG1 仅可通过脚本显式传入 `--allow-rig1 --role-rig` 单独打包，不能用于双 RIG2。此检查针对本次构建的播放器，不证明旧固件或设备内存可用。
 
 先加载 ESP-IDF 6.2 环境（实测提交 `7b9cc1ac79f865983f59bb8ff3ff43eb74ff1dbe`）并设置 `MOSAICO_VIBE_ROOT`：
 
 ```sh
 export MOSAICO_VIBE_ROOT=/path/to/esp-mosaico-vibe
 
-# 仅打包默认原生角色
+python -m pip install -r tools/rig2/requirements.txt
+
+# 仅打包默认主角色（小悠 RIG2）
 idf.py --preview -C projects/tianyi_stage build
 
 # 同时打包柠小柚（RIG2）与共享五姿态手型（HND1），上板后在左上角菜单切换角色
