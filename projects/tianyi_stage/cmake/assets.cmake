@@ -34,9 +34,11 @@ add_custom_command(
     OUTPUT "${ASSETS_BIN}"
     COMMAND python3 "${PACK_ASSETS_SCRIPT}"
             --output "${ASSETS_BIN}"
+            --depfile "${ASSETS_BIN}.d"
             --partition-size 0xaf0000
             --font-file "${STAGE_FONT_FILE}"
             ${stage_pack_args}
+    DEPFILE "${ASSETS_BIN}.d"
     DEPENDS
         "${PACK_ASSETS_SCRIPT}"
         ${STAGE_ASSET_INPUTS}

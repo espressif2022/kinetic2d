@@ -92,17 +92,38 @@ def pack_assets(entries: list[tuple[str, bytes]], output: Path, max_size: int):
     return caches
 
 
-def read_role(path: Path, *, allow_rig1=False) -> bytes:
+def read_role(path: Path, *, allow_rig1=False, dependencies: set[Path] | None = None) -> bytes:
+    if dependencies is not None:
+        dependencies.add(path.resolve())
     if path.suffix == ".json":
         sys.path.insert(0, str(ROOT / "tools/rig2"))
         from registered_art import compile_sheet
-        data = compile_sheet(path, fmt="rig2")
+        data = compile_sheet(path, fmt="rig2", dependencies=dependencies)
     else:
         data = path.read_bytes()
     if allow_rig1 and data[:4] == b"RIG1":
         return data
     rig_info(data, path)
     return data
+
+
+def write_depfile(depfile: Path, output: Path, dependencies: set[Path]):
+    def esc(path: Path) -> str:
+        return (
+            str(path)
+            .replace("\\", "\\\\")
+            .replace(" ", "\\ ")
+            .replace("#", "\\#")
+            .replace("$", "$$")
+        )
+
+    ordered = sorted(p.resolve() for p in dependencies)
+    lines = [f"{esc(output)}: \\"] if ordered else [f"{esc(output)}:"]
+    for idx, dep in enumerate(ordered):
+        suffix = " \\" if idx + 1 < len(ordered) else ""
+        lines.append(f"  {esc(dep)}{suffix}")
+    depfile.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(depfile, ("\n".join(lines) + "\n").encode("utf-8"))
 
 
 def rig_info(data, path):
@@ -230,6 +251,8 @@ def main():
     parser.add_argument("--with-native", action="store_true", help="Keep Tianyi EMS1 alongside --role-rig")
     parser.add_argument("--allow-rig1", action="store_true",
                         help="Allow a legacy RIG1 via --role-rig only with EMS1 or alone")
+    parser.add_argument("--depfile", type=Path,
+                        help="Optional Makefile depfile listing all resolved inputs (including manifest PNG sheets)")
     args = parser.parse_args()
     if args.allow_rig1 and (args.primary_rig or not args.role_rig):
         parser.error("--allow-rig1 requires --role-rig without --primary-rig")
@@ -238,25 +261,31 @@ def main():
     if args.with_native and not args.role_rig:
         parser.error("--with-native requires --role-rig")
 
+    deps: set[Path] = set()
     labels = project_dir / "main/stage_ui_text.h"
+    deps.add(labels.resolve())
     include_native = args.with_native or not (args.primary_rig or args.role_rig)
     bg = args.background or wardrobe / "live_stage.bg"
+    deps.add(bg.resolve())
     raw = read_background(bg)
     entries = [("live_stage.bg", raw)]
     if include_native:
-        native = (wardrobe / "tianyi_live.ems1").read_bytes()
+        native_path = wardrobe / "tianyi_live.ems1"
+        deps.add(native_path.resolve())
+        native = native_path.read_bytes()
         if native[:4] != b"EMS1":
             raise ValueError("Expected native EMS1")
         entries.append(("tianyi_live.ems1", native))
     if args.primary_rig is not None:
-        entries.append(("stage_primary.rig2", read_role(args.primary_rig)))
+        entries.append(("stage_primary.rig2", read_role(args.primary_rig, dependencies=deps)))
     if args.role_rig is not None:
-        entries.append(("stage_role.rig2", read_role(args.role_rig, allow_rig1=args.allow_rig1)))
+        entries.append(("stage_role.rig2", read_role(args.role_rig, allow_rig1=args.allow_rig1, dependencies=deps)))
     if args.hand_atlas is not None:
+        deps.add(args.hand_atlas.resolve())
         if args.hand_atlas.suffix == ".json":
             sys.path.insert(0, str(project_dir.parent.parent / "tools/rig2"))
             from hand_atlas import compile_hands
-            hands = compile_hands(args.hand_atlas)
+            hands = compile_hands(args.hand_atlas, dependencies=deps)
         else:
             hands = args.hand_atlas.read_bytes()
         if hands[:4] != b"HND1":
@@ -267,10 +296,14 @@ def main():
         vmd_path = vmd_main / vmd_name
         if not vmd_path.is_file():
             raise FileNotFoundError(f"Missing required VMD pack resource: {vmd_path}")
+        deps.add(vmd_path.resolve())
         entries.append((vmd_name, vmd_path.read_bytes()))
+    deps.add(args.font_file.resolve())
     entries.append(("font_stage_ui.bin", load_full_ui_font(args.font_file, labels)))
     entries.sort(key=lambda item: sort_key(item[0]))
     pack_assets(entries, args.output, args.partition_size)
+    if args.depfile is not None:
+        write_depfile(args.depfile, args.output, deps)
 
 
 if __name__ == "__main__":

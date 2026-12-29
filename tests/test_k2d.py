@@ -1,10 +1,12 @@
 """Black box contract checks for the k2d command line."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 
@@ -191,6 +193,137 @@ class K2dCli(unittest.TestCase):
             failed = self.payload(self.invoke('build', project, '--out', png), False)
             self.assertIn('rest.png', str(failed['diagnostics']))
             self.assertEqual(png.read_bytes(), (project / 'review/full.png').read_bytes())
+
+    def test_stage_out_cannot_overwrite_stage_dir_or_dependencies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            rig2 = t / 'concert.rig2'
+            self.payload(self.invoke('build', CONCERT, '--out', rig2), True)
+            userstage = t / 'userstage'
+            userstage.mkdir()
+            vmd_dir = ROOT / 'projects/tianyi_vmd/main'
+            for name in ('dance.bin', 'extra.bin', 'fingers.bin', 'idle_vrma.bin'):
+                shutil.copyfile(vmd_dir / name, userstage / name)
+            dance = userstage / 'dance.bin'
+            before_dance = dance.read_bytes()
+            # Exact P1-1 repro: --out targets a motion bank inside custom --stage-dir
+            res = self.payload(self.invoke(
+                'build', rig2, '--stage-dir', userstage, '--out', dance), False)
+            self.assertIn('overwrite', str(res['diagnostics']).lower())
+            self.assertEqual(dance.read_bytes(), before_dance)
+            # Also reject overwriting custom --background or hand sheet PNG
+            bg = t / 'custom.bg'
+            shutil.copyfile(ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg', bg)
+            before_bg = bg.read_bytes()
+            res_bg = self.payload(self.invoke(
+                'build', rig2, '--background', bg, '--out', bg), False)
+            self.assertIn('overwrite', str(res_bg['diagnostics']).lower())
+            self.assertEqual(bg.read_bytes(), before_bg)
+
+    def test_closed_stage_project_honors_or_rejects_stage_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            arc, proj = t / 'stage.k2d', t / 'closed'
+            self.payload(self.invoke('export', CONCERT, '--scope', 'stage', '--out', arc), True)
+            self.payload(self.invoke('import', arc, '--out', proj), True)
+            # Nonexistent --stage-dir must be rejected, never silently ignored
+            missing_out = t / 'should_fail.k2d'
+            missing = self.payload(self.invoke(
+                'export', proj, '--scope', 'stage', '--stage-dir', t / 'does_not_exist',
+                '--out', missing_out), False)
+            self.assertTrue(missing['diagnostics'])
+            self.assertFalse(missing_out.exists())
+            # Valid custom --stage-dir must actually replace the archived stage banks
+            alt_stage = t / 'alt_stage'
+            alt_stage.mkdir()
+            vmd_dir = ROOT / 'projects/tianyi_vmd/main'
+            for name in ('dance.bin', 'extra.bin', 'fingers.bin', 'idle_vrma.bin'):
+                shutil.copyfile(vmd_dir / name, alt_stage / name)
+            # Perturb a single keyframe int16 LSB in dance.bin so it remains a valid bank with distinct bytes
+            orig_dance = (proj / 'stage/dance.bin').read_bytes()
+            patched = bytearray(orig_dance)
+            patched[-2] ^= 1
+            swapped = bytes(patched)
+            self.assertNotEqual(orig_dance, swapped)
+            (alt_stage / 'dance.bin').write_bytes(swapped)
+            re_arc = t / 're_stage.k2d'
+            self.payload(self.invoke(
+                'export', proj, '--scope', 'stage', '--stage-dir', alt_stage,
+                '--out', re_arc), True)
+            with zipfile.ZipFile(re_arc) as z:
+                self.assertEqual(z.read('stage/dance.bin'), swapped)
+
+    def test_pack_assets_depfile_tracks_manifest_png_sheets(self):
+        pack_script = ROOT / 'projects/tianyi_stage/scripts/pack_assets.py'
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            art = t / 'art'
+            shutil.copytree(CONCERT.parent, art)
+            font_comp = t / 'font_comp'
+            (font_comp / 'cbin').mkdir(parents=True)
+            (font_comp / 'scripts').mkdir(parents=True)
+            font_file = font_comp / 'cbin/font.bin'
+            font_file.write_bytes(b'CBIN')
+            (font_comp / 'scripts/glyph_provider.py').write_text(
+                'class CbinFont:\n'
+                '    def __init__(self, data): self.data = data; self.cmaps = [{"count": 1, "length": 1}]\n'
+                '    @classmethod\n'
+                '    def from_file(cls, p): return cls(p.read_bytes())\n'
+                '    def assert_wire_compatible(self): pass\n'
+                '    def glyph(self, ch): return 1\n'
+            )
+            if shutil.which('cmake') and shutil.which('ninja'):
+                src, bld = t / 'src', t / 'bld'
+                src.mkdir()
+                (src / 'CMakeLists.txt').write_text(
+                    'cmake_minimum_required(VERSION 3.20)\n'
+                    'project(depfile_check NONE)\n'
+                    'set(ASSETS_BIN "${CMAKE_BINARY_DIR}/assets.bin")\n'
+                    'add_custom_command(\n'
+                    '    OUTPUT "${ASSETS_BIN}"\n'
+                    f'    COMMAND "{sys.executable}" "{pack_script}"\n'
+                    '            --output "${ASSETS_BIN}"\n'
+                    '            --depfile "${ASSETS_BIN}.d"\n'
+                    '            --partition-size 0xaf0000\n'
+                    f'            --font-file "{font_file}"\n'
+                    f'            --primary-rig "{art / "concert.json"}"\n'
+                    f'            --hand-atlas "{art / "palms.json"}"\n'
+                    '    DEPFILE "${ASSETS_BIN}.d"\n'
+                    f'    DEPENDS "{art / "concert.json"}" "{art / "palms.json"}"\n'
+                    '    VERBATIM)\n'
+                    'add_custom_target(stage_assets ALL DEPENDS "${ASSETS_BIN}")\n'
+                )
+                subprocess.run(['cmake', '-G', 'Ninja', '-S', str(src), '-B', str(bld)],
+                               check=True, capture_output=True, text=True)
+                subprocess.run(['ninja', '-C', str(bld)], check=True, capture_output=True, text=True)
+                dep_text = (bld / 'assets.bin.d').read_text(encoding='utf-8')
+                self.assertIn(str((art / 'rest.png').resolve()), dep_text)
+                self.assertIn(str((art / 'palms.png').resolve()), dep_text)
+                clean = subprocess.run(['ninja', '-C', str(bld)], check=True, capture_output=True, text=True)
+                self.assertIn('no work to do', clean.stdout)
+                future = time.time() + 2
+                os.utime(art / 'rest.png', (future, future))
+                rebuilt_art = subprocess.run(['ninja', '-C', str(bld)], check=True, capture_output=True, text=True)
+                self.assertNotIn('no work to do', rebuilt_art.stdout)
+                future += 2
+                os.utime(art / 'palms.png', (future, future))
+                rebuilt_hand = subprocess.run(['ninja', '-C', str(bld)], check=True, capture_output=True, text=True)
+                self.assertNotIn('no work to do', rebuilt_hand.stdout)
+                (art / 'rest.png').unlink()
+                broken = subprocess.run(['ninja', '-C', str(bld)], capture_output=True, text=True)
+                self.assertNotEqual(broken.returncode, 0)
+            else:
+                out_bin, out_dep = t / 'assets.bin', t / 'assets.bin.d'
+                subprocess.run([
+                    sys.executable, str(pack_script),
+                    '--output', str(out_bin), '--depfile', str(out_dep),
+                    '--font-file', str(font_file),
+                    '--primary-rig', str(art / 'concert.json'),
+                    '--hand-atlas', str(art / 'palms.json'),
+                ], check=True, capture_output=True, text=True)
+                dep_text = out_dep.read_text(encoding='utf-8')
+                self.assertIn(str((art / 'rest.png').resolve()), dep_text)
+                self.assertIn(str((art / 'palms.png').resolve()), dep_text)
 
 
 if __name__ == "__main__":

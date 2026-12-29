@@ -57,19 +57,23 @@ def inventory(path, doc):
                 head_density=doc.get('head_density', 1), body_density=doc.get('body_density', 1))
 
 
-def model(path, density, sources, prefix, output):
+def model(path, density, sources, prefix, output, used=None):
     from registered_art import compile_sheet
     doc = json.loads(path.read_bytes())
     declared = inventory(path, doc)
-    if output and output.resolve() in {local(path.parent, n) for n in declared['sheets']}:
-        raise ValueError('Output would overwrite a RIG2 sheet')
+    sheet_paths = {local(path.parent, n) for n in declared['sheets']}
+    if used is not None:
+        used.add(path.resolve())
+        used.update(sheet_paths)
+    if output and output.resolve() in ({path.resolve()} | sheet_paths):
+        raise ValueError('Output would overwrite a RIG2 input or sheet')
     dependencies = set()
     data = compile_sheet(path, body_density_override=density, dependencies=dependencies)
     sources[prefix + path.name] = path.read_bytes()
     for name in declared['sheets']:
         dep = local(path.parent, name)
         sources[prefix + name] = dep.read_bytes()
-    if dependencies != {local(path.parent, n) for n in declared['sheets']}:
+    if dependencies != sheet_paths:
         raise ValueError('The compiler and source inventory disagree about texture dependencies')
     return data
 
@@ -107,8 +111,26 @@ def stage_inputs(path, kind, args):
     project_scope = cfg.get('scope', 'stage') if directory else 'model'
     export_scope = getattr(args, 'scope', None) or project_scope
     sources = {}
+    used = set()
     if directory:
+        used.add((directory / 'project.json').resolve())
         path = local(directory, cfg['entry'])
+    used.add(path.resolve())
+    closed_stage = bool(directory and project_scope == 'stage')
+    stage_dir = getattr(args, 'stage_dir', None)
+    if closed_stage:
+        banks = stage_dir.resolve() if stage_dir else local(directory, 'stage')
+        bg = args.background.resolve() if args.background else local(directory, 'stage/live_stage.bg')
+    else:
+        banks = stage_dir.resolve() if stage_dir else (ROOT / 'projects/tianyi_vmd/main').resolve()
+        bg = args.background.resolve() if args.background else (ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg').resolve()
+    if not banks.is_dir():
+        raise FileNotFoundError(f'Stage motion directory not found: {banks}')
+    bank_paths = {name: local(banks, name) for name in BANKS}
+    used.update(bank_paths.values())
+    used.add(bg)
+    if args.out and args.out.resolve() in used:
+        raise ValueError(f'Output would overwrite an input dependency: {args.out}')
     profile = args.profile or cfg.get('profile', 'source')
     density = {'source': None, 'body1': 1, 'body2': 2}[profile]
     if kind == 'rig2':
@@ -117,7 +139,7 @@ def stage_inputs(path, kind, args):
         primary = path.read_bytes()
         stage.rig_info(primary, path)
     else:
-        primary = model(path, density, sources, 'source/', args.out)
+        primary = model(path, density, sources, 'source/', args.out, used)
     files = {'stage_primary.rig2': primary}
     manifest = dict(schema=SCHEMA, entry='source/' + path.name, profile=profile, scope=export_scope)
     for field in ('companion', 'hands'):
@@ -126,29 +148,26 @@ def stage_inputs(path, kind, args):
             ref = local(directory, cfg[field])
         if not ref:
             continue
+        used.add(ref.resolve())
         folder = field + '/'
         manifest[field] = folder + ref.name
         if field == 'companion':
-            files['stage_role.rig2'] = model(ref, None, sources, folder, args.out)
+            files['stage_role.rig2'] = model(ref, None, sources, folder, args.out, used)
         else:
             from hand_atlas import compile_hands
             atlas = json.loads(ref.read_bytes())
             sheet = atlas['sheet']
-            if args.out and args.out.resolve() == local(ref.parent, sheet):
-                raise ValueError('Output would overwrite the hand sheet')
+            sheet_path = local(ref.parent, sheet)
+            used.add(sheet_path)
+            if args.out and args.out.resolve() in used:
+                raise ValueError(f'Output would overwrite an input dependency: {args.out}')
             sources[folder + ref.name] = ref.read_bytes()
-            sources[folder + sheet] = local(ref.parent, sheet).read_bytes()
+            sources[folder + sheet] = sheet_path.read_bytes()
             files['hands.bin'] = compile_hands(ref)
-    closed_stage = bool(directory and project_scope == 'stage')
-    stage_dir = getattr(args, 'stage_dir', None)
-    if closed_stage:
-        banks = local(directory, 'stage')
-        bg = args.background or local(directory, 'stage/live_stage.bg')
-    else:
-        banks = stage_dir or (ROOT / 'projects/tianyi_vmd/main')
-        bg = args.background or (ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg')
-    for name in BANKS:
-        files[name] = local(banks, name).read_bytes()
+    if args.out and args.out.resolve() in used:
+        raise ValueError(f'Output would overwrite an input dependency: {args.out}')
+    for name, bank_path in bank_paths.items():
+        files[name] = bank_path.read_bytes()
     files['live_stage.bg'] = stage.read_background(bg)
     if export_scope == 'stage':
         for name in (*BANKS, 'live_stage.bg'):

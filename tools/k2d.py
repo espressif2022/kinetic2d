@@ -325,7 +325,10 @@ def run_stage(path, kind, args, r):
         import register_avatar
         project = ROOT / 'projects/tianyi_stage'
         font = args.font_file or project / 'managed_components/78__xiaozhi-fonts' / 'cbin/font_noto_sans_common_16_4.bin'
-        files['font_stage_ui.bin'] = rig.stage.load_full_ui_font(font, project / 'main/stage_ui_text.h')
+        labels = project / 'main/stage_ui_text.h'
+        if args.out.resolve() in {font.resolve(), labels.resolve()}:
+            raise ValueError(f'Output would overwrite an input dependency: {args.out}')
+        files['font_stage_ui.bin'] = rig.stage.load_full_ui_font(font, labels)
         limit = register_avatar.partition_limit(project / 'partitions.csv')
         entries = sorted(files.items(), key=lambda entry: rig.stage.sort_key(entry[0]))
         caches = rig.stage.pack_assets(entries, args.out, limit)

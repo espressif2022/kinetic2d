@@ -6,11 +6,14 @@ import struct
 import cv2
 from registered_art import sprite
 
-def compile_hands(path):
+def compile_hands(path, *, dependencies=None):
     doc=json.loads(path.read_text())
     src=(path.parent/doc['sheet']).resolve()
     if not src.is_relative_to(path.parent.resolve()):
         raise ValueError('Sheet must reside under the manifest directory')
+    if dependencies is not None:
+        dependencies.add(path.resolve())
+        dependencies.add(src)
     image=cv2.imread(str(src),cv2.IMREAD_UNCHANGED)
     if image is None or image.ndim!=3 or image.shape[2]!=4 or image.dtype.name!='uint8':
         raise ValueError('Expected transparent RGBA8 atlas')
