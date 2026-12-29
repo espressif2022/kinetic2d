@@ -60,7 +60,7 @@ Three views of Tidewatch share a 1.6-second wave. The sleeve binding controls th
 
 ## Live Stage · Beat-driven choreography
 
-Xiaoyou and Ningxiaoyou share six dance banks and can switch during playback on ESP32-S31. The stage tracks beat and intensity in a Bluetooth A2DP stream to select the next phrase, while vocals drive lip sync.
+Xiaoyou and Ningxiaoyou share six dance banks and can switch during playback on ESP32-S31. The stage tracks the beat and intensity of Bluetooth A2DP audio and selects the next dance phrase every 8 or 16 beats. Vocals drive lip sync.
 
 <img src="docs/images/live-stage-roles.webp" width="500" alt="RIG2 host render of Xiaoyou leaning into a step and Ningxiaoyou turning with both arms raised">
 

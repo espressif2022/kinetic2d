@@ -60,7 +60,7 @@ ctest --test-dir build/mini --output-on-failure
 
 ## Live Stage · 节拍驱动的双角色舞台
 
-小悠与柠小柚共用六段编舞，支持在 ESP32-S31 上实时切换。舞台从蓝牙 A2DP 音频中提取节拍和强度，在乐句边界选择下一段动作，并用人声信号驱动口型。
+小悠与柠小柚共用六段编舞，支持在 ESP32-S31 上实时切换。舞台跟踪蓝牙 A2DP 音频的节拍与强度，每 8 或 16 拍选择下一段动作，并随人声驱动口型。
 
 <img src="docs/images/live-stage-roles.webp" width="500" alt="小悠侧倾举手，柠小柚转身舒展双臂，RIG2 主机渲染">
 
