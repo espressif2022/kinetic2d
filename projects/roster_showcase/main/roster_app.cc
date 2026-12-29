@@ -306,7 +306,10 @@ esp_err_t RosterApp::IrisScreenRead(uint32_t offset, uint8_t* out, size_t capaci
         return ESP_ERR_INVALID_ARG;
     }
     if (offset == 0) {
-        if (xSemaphoreTake(self->fb_mutex_, pdMS_TO_TICKS(100)) != pdTRUE) return ESP_ERR_TIMEOUT;
+        if (xSemaphoreTake(self->fb_mutex_, pdMS_TO_TICKS(100)) != pdTRUE) {
+            ++self->iris_lock_timeouts_;
+            return ESP_ERR_TIMEOUT;
+        }
         const int ready = self->iris_ready_idx_.load();
         if (ready < 0) {
             xSemaphoreGive(self->fb_mutex_);
@@ -325,6 +328,8 @@ esp_err_t RosterApp::IrisScreenRead(uint32_t offset, uint8_t* out, size_t capaci
                 }
             }
         }
+        ++self->iris_frames_;
+        if (self->loading_model_.load()) ++self->iris_frames_during_load_;
         xSemaphoreGive(self->fb_mutex_);
     }
     const size_t rem = self->iris_snapshot_bytes_ - offset;
@@ -992,7 +997,7 @@ void RosterApp::SetParallax(bool enabled) {
         em_scene_player_set_profile_expression(scene_player_.get(), EM_SCENE_PROFILE_SMILE, false);
         stage_turn_.Reset();
         const int clip = em_scene_player_find_clip(scene_player_->asset, NeutralClipId());
-        if (clip >= 0) em_scene_player_set_layer_clip(scene_player_.get(), 0, clip, 120);
+        if (clip >= 0 && em_scene_player_set_layer_clip(scene_player_.get(), 0, clip, 120) != ESP_OK) return;
         em_scene_player_set_talk_level(scene_player_.get(), 0);
         em_scene_player_set_tilt(scene_player_.get(), 0);
         if (!imu_ && i2c_bus_) {
@@ -1012,11 +1017,12 @@ void RosterApp::SetParallax(bool enabled) {
         imu_active_ = false;
     }
     em_scene_player_clear_channel_overrides(scene_player_.get());
+    playback_.frame_ok();
     parallax_ = enabled;
     UpdateHudText(true);
 }
 
-void RosterApp::DrawParallax(float dt) {
+bool RosterApp::DrawParallax(float dt) {
     float x = 0, y = 0;
     struct bmi2_sens_data sample{};
     if (imu_active_ && bmi2_get_sensor_data(&sample, imu_) == BMI2_OK) {
@@ -1061,20 +1067,27 @@ void RosterApp::DrawParallax(float dt) {
     drive("raise_l", follow_.left_arm);
     drive("raise_r", follow_.right_arm);
     ApplyNativeSceneView(kCenterX);
-    em_scene_player_advance(scene_player_.get(), dt);
-    DrawNativePose(kCenterX, 0);
+    return em_scene_player_advance(scene_player_.get(), dt) == ESP_OK && DrawNativePose(kCenterX, 0);
 }
 
-void RosterApp::DrawNativePose(float cx, float yaw, const em_scene_pose_edit_t* edit) {
-    if (em_scene_player_commit_pose(scene_player_.get(), edit, edit ? 1 : 0) != ESP_OK) return;
+bool RosterApp::DrawNativePose(float cx, float yaw, const em_scene_pose_edit_t* edit) {
+    if (em_scene_player_commit_pose(scene_player_.get(), edit, edit ? 1 : 0) != ESP_OK) return false;
     if (CurrentFloorShadow()) {
         DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(cx),
                         stage_viewport_.ScreenY(kFloorY), stage_viewport_.Zoom(), yaw, CurrentElevationPx());
     }
-    if (em_canvas_begin_frame(scene_canvas_, render_fb_, kWidth) == ESP_OK) {
-        (void)em_scene_player_draw(scene_player_.get(), scene_canvas_);
-        em_canvas_end_frame(scene_canvas_);
-    }
+    return DrawScene();
+}
+
+bool RosterApp::DrawScene() {
+#ifdef K2D_SHOWCASE_FAULT_TEST
+    // A persistent fault for one action, including when the playlist wraps.
+    if (current_model_ == 0 && current_action_ == 1) return false;
+#endif
+    if (em_canvas_begin_frame(scene_canvas_, render_fb_, kWidth) != ESP_OK) return false;
+    const bool ok = em_scene_player_draw(scene_player_.get(), scene_canvas_) == ESP_OK;
+    em_canvas_end_frame(scene_canvas_);
+    return ok;
 }
 
 bool RosterApp::InitLvgl() {
@@ -1500,14 +1513,15 @@ float RosterApp::CurrentElevationPx() const {
     return (dy < 0.0f) ? (-dy * stage_viewport_.Zoom()) : 0.0f;
 }
 
-void RosterApp::AdvancePlayerScaled(float dt_s) {
-    if (!scene_player_ || dt_s <= 0.0f) return;
+bool RosterApp::AdvancePlayerScaled(float dt_s) {
+    if (!scene_player_) return false;
     float rem = dt_s;
     while (rem > 1e-5f) {
         const float step = std::min(rem, 0.08f);
-        (void)em_scene_player_advance(scene_player_.get(), step);
+        if (em_scene_player_advance(scene_player_.get(), step) != ESP_OK) return false;
         rem -= step;
     }
+    return true;
 }
 
 void RosterApp::ApplyStepLift(StepLift lift) {
@@ -1704,7 +1718,7 @@ bool RosterApp::LoadNativeScene(const ModelEntry& m) {
     };
 
     const char* target_skin = m.scene_skin.empty() ? "default" : m.scene_skin.c_str();
-    if (scene_bundle_ && scene_player_ && loaded_scene_file_ == m.scene_file) {
+    if (!m.prop_required && m.prop_file.empty() && scene_bundle_ && scene_player_ && loaded_scene_file_ == m.scene_file) {
         const int next_idx = em_scene_bundle_find_skin_view(scene_bundle_, target_skin, 0.0f);
         if (next_idx < 0) {
             ESP_LOGW(kTag, "Skin %s unavailable in %s", target_skin, m.scene_file.c_str());
@@ -1774,9 +1788,33 @@ bool RosterApp::LoadNativeScene(const ModelEntry& m) {
         return false;
     }
 
+    // Validate the candidate's required prop while the old player, bundle
+    // and action list are still intact. Commit all three together.
+    decltype(prop_scene_) next_prop(nullptr, &em_prop_scene_destroy);
+    if (!m.prop_file.empty()) {
+        const AssetSpan prp = assets_.Get(m.prop_file);
+        if (prp) {
+            const uint32_t crc = em_prop_scene_crc32(scene_span.data, scene_span.size);
+            next_prop.reset(em_prop_scene_create(prp.data, prp.size, next_player.get(), crc));
+        }
+        if (!next_prop) ESP_LOGW(kTag, "Unavailable prop %s", m.prop_file.c_str());
+    }
+#ifdef K2D_SHOWCASE_FAULT_TEST
+    // Hold a fully staged candidate until Iris copies the last published frame.
+    // This makes lock overlap reproducible even with slow USB captures.
+    if (loading_model_.load() && iris_frames_during_load_.load() == 0) {
+        const int64_t deadline = esp_timer_get_time() + 4000000;
+        while (iris_frames_during_load_.load() == 0 && esp_timer_get_time() < deadline) {
+            vTaskDelay(1);
+        }
+    }
+#endif
+    if (m.prop_required && !next_prop) return false;
+    prop_scene_.reset();
     UnloadNativeScene();
     scene_bundle_ = next_bundle.release();
     scene_player_ = std::move(next_player);
+    prop_scene_ = std::move(next_prop);
     loaded_scene_file_ = m.scene_file;
     native_skin_ = target_skin;
     update_native_capabilities(view0);
@@ -1792,6 +1830,7 @@ bool RosterApp::SwitchNativeView(float angle) {
     const float prev_yaw = native_view_yaw_;
     const em_scene_asset_t* asset = nullptr;
     if (em_scene_bundle_prepare_skin_angle(scene_bundle_, native_skin_.c_str(), angle, &asset) != ESP_OK) {
+        ++view_errors_;
         return false;
     }
     const bool switched = (asset != scene_player_->asset);
@@ -1800,6 +1839,7 @@ bool RosterApp::SwitchNativeView(float angle) {
         if (!next || em_scene_player_prepare_view(next.get(), scene_player_.get(), asset) != ESP_OK) {
             next.reset();
             em_scene_bundle_finish_view(scene_bundle_, false);
+            ++view_errors_;
             return false;
         }
         scene_player_ = std::move(next);
@@ -1840,7 +1880,15 @@ bool RosterApp::LoadModel(size_t index, bool preserve_action) {
     if (index >= models_.size()) return false;
     if (parallax_) preserve_action = false;
     SetParallax(false);
+#ifdef K2D_SHOWCASE_FAULT_TEST
+    ModelEntry m = models_[index];
+    if ((index == 1 && !preserve_action) || (index == 3 && preserve_action && current_model_ == 0)) {
+        m.prop_file = "missing-required-prop.bin";
+        m.prop_required = true;
+    }
+#else
     const ModelEntry& m = models_[index];
+#endif
     const int64_t t0 = esp_timer_get_time();
     ResumeStageTurn(t0);
 
@@ -1852,34 +1900,15 @@ bool RosterApp::LoadModel(size_t index, bool preserve_action) {
         prev_action_kind = actions_[current_action_].kind;
     }
     const bool same_native_bundle =
-        scene_bundle_ && scene_player_ && !m.scene_file.empty() &&
+        !m.prop_required && m.prop_file.empty() && scene_bundle_ && scene_player_ && !m.scene_file.empty() &&
         m.scene_file == loaded_scene_file_;
 
     if (!LoadNativeScene(m)) {
         ESP_LOGE(kTag, "Failed to load EMS1 scene for %s", m.display_name.c_str());
         return false;
     }
-    UnloadCurrentModel(true);
-
-    if (!m.prop_file.empty()) {
-        (void)SwitchNativeView(0.0f);
-        const AssetSpan prp = assets_.Get(m.prop_file);
-        const AssetSpan scene_span = assets_.Get(m.scene_file);
-        const uint32_t scene_crc =
-            scene_span ? em_prop_scene_crc32(scene_span.data, scene_span.size) : 0U;
-        if (prp && scene_crc != 0U) {
-            prop_scene_.reset(
-                em_prop_scene_create(prp.data, prp.size, scene_player_.get(), scene_crc));
-        }
-        if (!prop_scene_) {
-            ESP_LOGW(kTag, "Detached prop %s unavailable for %s", m.prop_file.c_str(),
-                     m.display_name.c_str());
-            if (m.prop_required) {
-                UnloadCurrentModel(false);
-                return false;
-            }
-        }
-    }
+    if (m.prop_file.empty()) prop_scene_.reset();
+    actions_.clear();
 
     avatar_background::Generate(background_tiles_, avatar_background::kTileWidth, kHeight,
                                 m.palette);
@@ -1968,7 +1997,7 @@ bool RosterApp::LoadModel(size_t index, bool preserve_action) {
         });
         if (match != actions_.end()) {
             next_action = static_cast<size_t>(match - actions_.begin());
-            preserved_action = same_choreography && !stage_turn_.Active();
+            preserved_action = playback_.can_preserve_action(action_ready_) && same_choreography && !stage_turn_.Active();
         }
     }
 
@@ -1990,7 +2019,16 @@ bool RosterApp::LoadModel(size_t index, bool preserve_action) {
 void RosterApp::StartAction(size_t action_index) {
     SetParallax(false);
     if (actions_.empty() || !scene_player_) return;
+    playback_.frame_ok();
     const size_t requested_action = action_index % actions_.size();
+    current_action_ = requested_action;
+    action_ready_ = false;
+#ifdef K2D_SHOWCASE_FAULT_TEST
+    if (inject_start_failure_) {
+        inject_start_failure_ = false;
+        return;
+    }
+#endif
     const ActionItem& act = actions_[requested_action];
     if (!SwitchNativeView(0.0f)) {
         ESP_LOGW(kTag, "Could not prepare native view for %s", act.id.c_str());
@@ -2000,7 +2038,7 @@ void RosterApp::StartAction(size_t action_index) {
     stage_turn_.Reset();
     em_scene_player_clear_channel_overrides(scene_player_.get());
     step_lift_ = StepLift::kDefault;
-    current_action_ = requested_action;
+    action_ready_ = true;
     action_start_us_ = esp_timer_get_time();
     prop_settle_start_us_ = 0;
     loco_phase_ = LocoPhase::kIdle;
@@ -2012,7 +2050,7 @@ void RosterApp::StartAction(size_t action_index) {
         const int clip_idx = em_scene_player_find_clip(scene_player_->asset, act.id.c_str());
         if (clip_idx >= 0) {
             const uint32_t fade_ms = act.kind == ActionKind::kFront ? 140U : 0U;
-            (void)em_scene_player_set_layer_clip(scene_player_.get(), 0, static_cast<int16_t>(clip_idx), fade_ms);
+            action_ready_ = em_scene_player_set_layer_clip(scene_player_.get(), 0, static_cast<int16_t>(clip_idx), fade_ms) == ESP_OK;
             if (act.kind == ActionKind::kFront && act.id == "dance_steps") {
                 ApplyStepLift(StepLift::kDanceSteps);
             }
@@ -2049,10 +2087,7 @@ void RosterApp::AdvanceActionOrModel() {
                stage_viewport_.IsMagnified() || stage_press_us_ != 0 || pinch_touch_ != PinchTouch::kNone) {
         StartAction(0);
     } else {
-        const size_t next_model = (current_model_ + 1) % models_.size();
-        if (!LoadModel(next_model, /*preserve_action=*/false)) {
-            StartAction(0);
-        }
+        playback_.schedule_next(current_model_, models_.size());
     }
 }
 
@@ -2098,17 +2133,18 @@ static float SimulatedSpeakTalkLevel(float elapsed_s) {
     return std::clamp(env, 0.0f, 1.0f);
 }
 
-void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
-    if (actions_.empty() || !scene_player_) return;
+bool RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
+    if (!scene_player_) return false;
+    if (!parallax_ && (!action_ready_ || current_action_ >= actions_.size())) return false;
     if (stage_turn_.AdvanceReturn(now_us)) {
         ResumeStageTurn(now_us);
     }
 
     avatar_background::DrawTiled(render_fb_, background_tiles_, kWidth, kHeight);
     if (parallax_) {
-        DrawParallax(dt_s);
+        if (!DrawParallax(dt_s)) return false;
         CompositeUiToRenderFb();
-        return;
+        return true;
     }
     if (stage_turn_.Active()) {
         if (stage_turn_.Yaw() != native_view_yaw_) (void)SwitchNativeView(stage_turn_.Yaw());
@@ -2125,12 +2161,12 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
             const float current = em_scene_player_get_channel(scene_player_.get(), yaw);
             const float projected = std::clamp(current + (degrees - base) / 35.0f, -1.f, 1.f);
             const em_scene_pose_edit_t edit{static_cast<uint16_t>(yaw), projected, false};
-            DrawNativePose(cx, native_view_yaw_, &edit);
+            if (!DrawNativePose(cx, native_view_yaw_, &edit)) return false;
         } else {
-            DrawNativePose(cx, native_view_yaw_);
+            if (!DrawNativePose(cx, native_view_yaw_)) return false;
         }
         CompositeUiToRenderFb();
-        return;
+        return true;
     }
 
     const ActionItem& act = actions_[current_action_];
@@ -2160,16 +2196,13 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
 
     switch (act.kind) {
         case ActionKind::kFront: {
-            (void)em_scene_player_advance(scene_player_.get(), dt_s);
-            (void)em_scene_player_commit(scene_player_.get());
+            if (em_scene_player_advance(scene_player_.get(), dt_s) != ESP_OK) return false;
+            if (em_scene_player_commit(scene_player_.get()) != ESP_OK) return false;
             if (CurrentFloorShadow()) {
                 DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(kCenterX), floor_y, zoom, 0.0f,
                                 CurrentElevationPx());
             }
-            if (em_canvas_begin_frame(scene_canvas_, render_fb_, kWidth) == ESP_OK) {
-                (void)em_scene_player_draw(scene_player_.get(), scene_canvas_);
-                em_canvas_end_frame(scene_canvas_);
-            }
+            if (!DrawScene()) return false;
             action_done = FinishedNativeAction(act, elapsed_s, 1.6f);
             break;
         }
@@ -2181,8 +2214,8 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
             const float yaw = std::fmod(eased * 360.0f, 360.0f);
             (void)SwitchNativeView(yaw);
             ApplyNativeSceneView(kCenterX);
-            AdvancePlayerScaled(dt_s);
-            DrawNativePose(kCenterX, native_view_yaw_);
+            if (!AdvancePlayerScaled(dt_s)) return false;
+            if (!DrawNativePose(kCenterX, native_view_yaw_)) return false;
             if (elapsed_s >= kTurnDuration) action_done = true;
             break;
         }
@@ -2200,7 +2233,7 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
                                                 loco_clip_dur_s_, prev_t,
                                                 loco_phase_elapsed_s_, &loco_cur_x_, &dt_clip);
                 ApplyNativeSceneView(loco_cur_x_);
-                AdvancePlayerScaled(loco_info_.valid ? std::max(dt_clip, 1e-4f) : dt_s);
+                if (!AdvancePlayerScaled(loco_info_.valid ? std::max(dt_clip, 1e-4f) : dt_s)) return false;
                 if (loco_phase_elapsed_s_ >= loco_plan_.duration_s) {
                     if (loco_seg_idx_ == 0U) {
                         EnterLocoTurnPhase(90.0f, 270.0f, is_run ? 0.40f : 0.48f, false);
@@ -2214,7 +2247,7 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
                 const float yaw = em_scene_locomotion_turn_yaw(loco_turn_from_yaw_, loco_turn_to_yaw_, u);
                 ApplyLocoTurnYaw(yaw);
                 ApplyNativeSceneView(loco_cur_x_);
-                AdvancePlayerScaled(dt_s);
+                if (!AdvancePlayerScaled(dt_s)) return false;
                 if (u >= 1.0f) {
                     if (loco_phase_ == LocoPhase::kTurnIn) {
                         if (!EnterLocoMovePhase(lo_x, hi_x, speed, is_run)) {
@@ -2236,15 +2269,12 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
             } else {
                 action_done = true;
             }
-            (void)em_scene_player_commit(scene_player_.get());
+            if (em_scene_player_commit(scene_player_.get()) != ESP_OK) return false;
             if (CurrentFloorShadow()) {
                 DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(loco_cur_x_), floor_y, zoom, loco_cur_yaw_,
                                 CurrentElevationPx());
             }
-            if (em_canvas_begin_frame(scene_canvas_, render_fb_, kWidth) == ESP_OK) {
-                (void)em_scene_player_draw(scene_player_.get(), scene_canvas_);
-                em_canvas_end_frame(scene_canvas_);
-            }
+            if (!DrawScene()) return false;
             break;
         }
         case ActionKind::kCarryLook: {
@@ -2260,7 +2290,7 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
                 const float yaw = em_scene_locomotion_turn_yaw(loco_turn_from_yaw_, loco_turn_to_yaw_, u);
                 ApplyLocoTurnYaw(yaw);
                 ApplyNativeSceneView(loco_cur_x_);
-                AdvancePlayerScaled(dt_s);
+                if (!AdvancePlayerScaled(dt_s)) return false;
                 if (u >= 1.0f) {
                     if (loco_phase_ == LocoPhase::kTurnIn) {
                         if (!EnterLocoMovePhase(seg.from_x, seg.to_x, seg.speed_px_s, seg.run)) {
@@ -2278,7 +2308,7 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
                                                 loco_clip_dur_s_, prev_t,
                                                 loco_phase_elapsed_s_, &loco_cur_x_, &dt_clip);
                 ApplyNativeSceneView(loco_cur_x_);
-                AdvancePlayerScaled(loco_info_.valid ? std::max(dt_clip, 1e-4f) : dt_s);
+                if (!AdvancePlayerScaled(loco_info_.valid ? std::max(dt_clip, 1e-4f) : dt_s)) return false;
                 if (loco_phase_elapsed_s_ >= loco_plan_.duration_s) {
                     if (seg.settle_s > 0.0f) {
                         EnterLocoSettlePhase();
@@ -2300,7 +2330,7 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
                     (void)em_scene_player_set_channel_override(scene_player_.get(), loco_info_.ch_cloth_swing,
                                                                 std::clamp(swing, -1.0f, 1.0f), 1.0f);
                 }
-                AdvancePlayerScaled(dt_s);
+                if (!AdvancePlayerScaled(dt_s)) return false;
                 if (settle_done) {
                     EnterLocoTurnPhase(loco_cur_yaw_, 0.0f, 0.38f, false);
                 }
@@ -2309,7 +2339,7 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
                 const bool pause_done = loco_phase_elapsed_s_ >= loco_pause_dur_s_;
                 loco_phase_elapsed_s_ += dt_s;
                 ApplyNativeSceneView(loco_cur_x_);
-                AdvancePlayerScaled(dt_s);
+                if (!AdvancePlayerScaled(dt_s)) return false;
                 if (pause_done) {
                     ++loco_seg_idx_;
                     if (loco_seg_idx_ < segs.size()) {
@@ -2325,34 +2355,28 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
             } else {
                 action_done = true;
             }
-            (void)em_scene_player_commit(scene_player_.get());
+            if (em_scene_player_commit(scene_player_.get()) != ESP_OK) return false;
             if (CurrentFloorShadow()) {
                 DrawFloorShadow(render_fb_, kWidth, kHeight, stage_viewport_.ScreenX(loco_cur_x_), floor_y, zoom, loco_cur_yaw_,
                                 CurrentElevationPx());
             }
-            if (em_canvas_begin_frame(scene_canvas_, render_fb_, kWidth) == ESP_OK) {
-                (void)em_scene_player_draw(scene_player_.get(), scene_canvas_);
-                em_canvas_end_frame(scene_canvas_);
-            }
+            if (!DrawScene()) return false;
             break;
         }
         case ActionKind::kDetachedProp: {
-            if (!prop_scene_) {
-                action_done = true;
-                break;
-            }
+            if (!prop_scene_) return false;
             if (prop_settle_start_us_ == 0) {
-                (void)em_scene_player_advance(scene_player_.get(), dt_s);
-                (void)em_prop_scene_draw(prop_scene_.get(), scene_player_.get(),
-                                         render_fb_, kWidth, kHeight, kWidth, nullptr);
+                if (em_scene_player_advance(scene_player_.get(), dt_s) != ESP_OK) return false;
+                if (!em_prop_scene_draw(prop_scene_.get(), scene_player_.get(),
+                                         render_fb_, kWidth, kHeight, kWidth, nullptr)) return false;
                 if (FinishedNativeAction(act, elapsed_s, 2.4f)) {
                     prop_settle_start_us_ = now_us;
                 }
             } else {
                 const uint32_t settle_ms =
                     static_cast<uint32_t>((now_us - prop_settle_start_us_) / 1000);
-                (void)em_prop_scene_draw_settle(prop_scene_.get(), scene_player_.get(),
-                                                render_fb_, kWidth, kHeight, kWidth, settle_ms);
+                if (!em_prop_scene_draw_settle(prop_scene_.get(), scene_player_.get(),
+                                                render_fb_, kWidth, kHeight, kWidth, settle_ms)) return false;
                 if (settle_ms >= em_prop_scene_settle_ms(prop_scene_.get())) {
                     action_done = true;
                 }
@@ -2370,6 +2394,7 @@ void RosterApp::StepAndRenderFrame(int64_t now_us, float dt_s) {
             AdvanceActionOrModel();
         }
     }
+    return true;
 }
 
 void RosterApp::CompositeUiToRenderFb() {
@@ -2517,13 +2542,27 @@ void RosterApp::Run() { RenderLoop(); }
 void RosterApp::RenderLoop() {
     int64_t prev_us = esp_timer_get_time();
     fps_window_start_us_ = prev_us;
+    int64_t last_stats_us = prev_us;
+    uint32_t log_completed = display_frames_.completed;
 
     while (true) {
-        const int next_req = pending_model_.exchange(-1, std::memory_order_acq_rel);
-        const size_t previous_model = current_model_;
-        if (next_req >= 0 && static_cast<size_t>(next_req) != previous_model &&
-            !LoadModel(static_cast<size_t>(next_req))) {
-            LoadModel(previous_model);
+#ifdef K2D_SHOWCASE_FAULT_TEST
+        CheckRecoveryTransitions();
+#endif
+        const int manual = pending_model_.exchange(-1, std::memory_order_acq_rel);
+        const int next_req = playback_.take(manual);
+        if (next_req >= 0 && size_t(next_req) != current_model_) {
+            loading_model_.store(true);
+            const bool loaded = LoadModel(size_t(next_req), manual >= 0);
+            loading_model_.store(false);
+            if (loaded) {
+                playback_.loaded();
+            } else {
+                ++model_errors_;
+                ESP_LOGW(kTag, "Load %d failed; keeping model %u", next_req, (unsigned)current_model_);
+                playback_.load_failed(next_req, manual >= 0);
+                StartAction(0);
+            }
         }
 
         const int64_t now_us = esp_timer_get_time();
@@ -2534,37 +2573,64 @@ void RosterApp::RenderLoop() {
         UpdateHudText(false);
         UpdateHudProgress(now_us, false);
 
+        bool ready = false;
         if (xSemaphoreTake(fb_mutex_, pdMS_TO_TICKS(50)) == pdTRUE) {
             render_fb_ = pingpong_fb_[draw_idx_];
-            StepAndRenderFrame(now_us, dt_s);
-
-            SwapRgb565(render_fb_, render_fb_, static_cast<size_t>(kWidth) * kHeight);
-            esp_cache_msync(render_fb_, fb_bytes_,
-                            ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
-            xSemaphoreGive(fb_mutex_);
-        }
-
-        while (quiesced_frames_ < submitted_frames_) {
-            if (xSemaphoreTake(dma_done_sem_, pdMS_TO_TICKS(500)) != pdTRUE) {
-                ESP_LOGW(kTag, "DMA quiesce timeout");
-                break;
+            const int64_t render_start = esp_timer_get_time();
+            const bool rendered = StepAndRenderFrame(now_us, dt_s);
+            display_frames_.render_us += esp_timer_get_time() - render_start;
+            if (rendered) {
+                playback_.frame_ok();
+                ++display_frames_.rendered;
+                SwapRgb565(render_fb_, render_fb_, static_cast<size_t>(kWidth) * kHeight);
+                ready = esp_cache_msync(render_fb_, fb_bytes_,
+                                        ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED) == ESP_OK;
+                if (!ready) ++display_frames_.sync_errors;
+            } else {
+                ++display_frames_.render_errors;
+                if (playback_.frame_failed()) {
+                    ++action_skips_;
+                    ESP_LOGW(kTag, "Skipping failing action %u on model %u",
+                             (unsigned)current_action_, (unsigned)current_model_);
+                    AdvanceActionOrModel();
+                }
             }
-            ++quiesced_frames_;
+            xSemaphoreGive(fb_mutex_);
+        } else {
+            ++display_frames_.lock_timeouts;
         }
 
-        if (esp_lcd_panel_draw_bitmap(panel_, 0, 0, kWidth, kHeight, pingpong_fb_[draw_idx_]) ==
-            ESP_OK) {
-            ++submitted_frames_;
+        if (display_frames_.in_flight) {
+            const int64_t wait_start = esp_timer_get_time();
+            lcd_frame_wait(&display_frames_, dma_done_sem_, pdMS_TO_TICKS(500));
+            display_frames_.dma_wait_us += esp_timer_get_time() - wait_start;
+        }
+        if (lcd_frame_submit(&display_frames_, panel_, pingpong_fb_[draw_idx_], kWidth, kHeight, ready, true)) {
             iris_ready_idx_.store(draw_idx_);
             draw_idx_ ^= 1;
         }
 
-        ++fps_frame_count_;
-        const int64_t win_us = now_us - fps_window_start_us_;
+        const int64_t sample_us = esp_timer_get_time();
+        const int64_t win_us = sample_us - fps_window_start_us_;
         if (win_us >= 500000) {
-            fps_ = static_cast<float>(fps_frame_count_) * 1e6f / static_cast<float>(win_us);
-            fps_frame_count_ = 0;
-            fps_window_start_us_ = now_us;
+            fps_ = static_cast<float>(display_frames_.completed - previous_completed_) * 1e6f / static_cast<float>(win_us);
+            previous_completed_ = display_frames_.completed;
+            fps_window_start_us_ = sample_us;
+        }
+        if (sample_us - last_stats_us >= 5000000) {
+            const float interval_fps = (display_frames_.completed - log_completed) * 1e6f / (sample_us - last_stats_us);
+            log_completed = display_frames_.completed;
+            ESP_LOGI(kTag, "LCD DMA %.1f fps rendered=%u submitted=%u done=%u skipped=%u "
+                     "lock_timeout=%u draw_err=%u sync_err=%u dma_timeout=%u submit_err=%u bytes=%llu render_us=%llu dma_wait_us=%llu iris_timeout=%u model_err=%u action_skip=%u view_err=%u iris_frames=%u iris_during_load=%u",
+                     interval_fps, (unsigned)display_frames_.rendered, (unsigned)display_frames_.submitted,
+                     (unsigned)display_frames_.completed, (unsigned)display_frames_.skipped,
+                     (unsigned)display_frames_.lock_timeouts, (unsigned)display_frames_.render_errors,
+                     (unsigned)display_frames_.sync_errors, (unsigned)display_frames_.dma_timeouts,
+                     (unsigned)display_frames_.submit_errors, (unsigned long long)display_frames_.submitted_bytes,
+                     (unsigned long long)display_frames_.render_us, (unsigned long long)display_frames_.dma_wait_us,
+                     iris_lock_timeouts_.load(), model_errors_, action_skips_, view_errors_,
+                     iris_frames_.load(), iris_frames_during_load_.load());
+            last_stats_us = sample_us;
         }
 
         const int64_t elapsed_ms = (esp_timer_get_time() - now_us) / 1000;
@@ -2572,3 +2638,7 @@ void RosterApp::RenderLoop() {
         vTaskDelay(pdMS_TO_TICKS(sleep_ms > 2 ? sleep_ms : 2));
     }
 }
+
+#ifdef K2D_SHOWCASE_FAULT_TEST
+#include "../../common/tests/showcase_recovery_scenarios.inc"
+#endif

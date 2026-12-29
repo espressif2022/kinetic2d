@@ -37,3 +37,14 @@ add_executable(stage_concert concert.cpp ../main/stage_fx.c
 target_include_directories(stage_concert PRIVATE ../main ${TIANYI_VMD_MAIN})
 target_link_libraries(stage_concert PRIVATE emote::motion ZLIB::ZLIB m)
 target_compile_options(stage_concert PRIVATE -Wall -Wextra)
+
+
+set(DISPLAY_TESTS "${CMAKE_CURRENT_LIST_DIR}/../../common/tests")
+add_executable(lcd_frame_test ${DISPLAY_TESTS}/lcd_frame_test.c)
+target_include_directories(lcd_frame_test PRIVATE ${DISPLAY_TESTS}/include)
+target_compile_options(lcd_frame_test PRIVATE -UNDEBUG -Wall -Wextra)
+add_test(NAME lcd_frame_present COMMAND lcd_frame_test)
+
+add_executable(showcase_playback_test ${DISPLAY_TESTS}/showcase_playback_test.cpp)
+target_compile_options(showcase_playback_test PRIVATE -UNDEBUG -Wall -Wextra)
+add_test(NAME showcase_playback_recovery COMMAND showcase_playback_test)

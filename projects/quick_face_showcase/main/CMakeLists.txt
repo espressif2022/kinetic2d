@@ -30,6 +30,9 @@ idf_component_register(
 )
 
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)
+    if(K2D_SHOWCASE_FAULT_TEST)
+        target_compile_definitions(${COMPONENT_LIB} PRIVATE K2D_SHOWCASE_FAULT_TEST=1)
+    endif()
     target_compile_options(${COMPONENT_LIB} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++23>)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE LV_LVGL_H_INCLUDE_SIMPLE)
 endif()

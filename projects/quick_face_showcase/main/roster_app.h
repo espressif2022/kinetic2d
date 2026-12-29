@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../common/lcd_frame_present.h"
+#include "../../common/showcase_playback.h"
 #include "assets_mmap.h"
 #include "avatar_background.h"
 #include "emote_motion.h"
@@ -109,7 +111,7 @@ private:
     void ApplyStageViewport();
     void ApplyNativeSceneView(float cx);
     void SetParallax(bool enabled);
-    void DrawParallax(float dt);
+    bool DrawParallax(float dt);
     bool parallax_ = false;
     bool tilt_centered_ = false;
     bmi270_handle_t imu_ = nullptr;
@@ -123,7 +125,8 @@ private:
     void UpdateZoomChip();
     float CurrentActionProgress(int64_t now_us) const;
     void UpdateHudProgress(int64_t now_us, bool force);
-    void DrawNativePose(float cx, float yaw, const em_scene_pose_edit_t* edit = nullptr);
+    bool DrawScene();
+    bool DrawNativePose(float cx, float yaw, const em_scene_pose_edit_t* edit = nullptr);
     bool BuildCatalog();
     bool LoadNativeScene(const ModelEntry& m);
     bool SwitchNativeView(float angle);
@@ -132,7 +135,7 @@ private:
     float CurrentElevationPx() const;
     void ResetStagePointer();
     void ResumeStageTurn(int64_t now_us);
-    void AdvancePlayerScaled(float dt_s);
+    bool AdvancePlayerScaled(float dt_s);
     void ApplyStepLift(StepLift lift);
     bool EnterLocoMovePhase(float from_x, float to_x, float speed_px_s, bool run);
     void EnterLocoTurnPhase(float from_yaw, float to_yaw, float dur_s, bool into_move);
@@ -145,7 +148,7 @@ private:
     void StartAction(size_t action_index);
     void AdvanceActionOrModel();
     bool FinishedNativeAction(const ActionItem& action, float elapsed_s, float fallback_s) const;
-    void StepAndRenderFrame(int64_t now_us, float dt_s);
+    bool StepAndRenderFrame(int64_t now_us, float dt_s);
     void CompositeUiToRenderFb();
     void UpdateHudText(bool force);
     void RenderLoop();
@@ -197,8 +200,16 @@ private:
     uint16_t* pingpong_fb_[2] = {nullptr, nullptr};
     uint16_t* render_fb_ = nullptr;
     int draw_idx_ = 0;
-    uint64_t submitted_frames_ = 0;
-    uint64_t quiesced_frames_ = 0;
+    lcd_frame_present_t display_frames_{};
+    ShowcasePlayback playback_;
+    bool action_ready_ = false;
+#ifdef K2D_SHOWCASE_FAULT_TEST
+    void CheckRecoveryTransitions();
+    bool inject_start_failure_ = false;
+#endif
+    std::atomic<unsigned> iris_lock_timeouts_{0}, iris_frames_{0}, iris_frames_during_load_{0};
+    std::atomic<bool> loading_model_{false};
+    unsigned model_errors_ = 0, action_skips_ = 0, view_errors_ = 0;
     size_t fb_bytes_ = 0;
 
     uint16_t* background_tiles_ = nullptr;
@@ -287,7 +298,7 @@ private:
     int64_t prop_settle_start_us_ = 0;
 
     float fps_ = 0.0f;
-    uint32_t fps_frame_count_ = 0;
+    uint32_t previous_completed_ = 0;
     int64_t fps_window_start_us_ = 0;
     int64_t last_hud_update_us_ = 0;
     size_t last_hud_model_ = SIZE_MAX;

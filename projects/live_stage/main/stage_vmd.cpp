@@ -109,6 +109,6 @@ extern "C" float stage_vmd_step(bool running, float period_blocks, float beat_ta
 #endif
     if (pose.mix >= 1.f) g_entry_generation = 0;
     const float mix = g_entry_generation == g_generation ? 1.f : pose.mix;
-    demo_step(frame, pose.ms, pose.from, mix, dt_s);
+    if (!demo_step(frame, pose.ms, pose.from, mix, dt_s)) return NAN;
     return demo_actor_x();
 }
