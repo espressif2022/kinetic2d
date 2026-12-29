@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import zipfile
 
-from projects.tianyi_stage.scripts import pack_assets as stage
+from projects.live_stage.scripts import pack_assets as stage
 from release_io import read_zip_member
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -123,7 +123,7 @@ def stage_inputs(path, kind, args):
         bg = args.background.resolve() if args.background else local(directory, 'stage/live_stage.bg')
     else:
         banks = stage_dir.resolve() if stage_dir else (ROOT / 'projects/tianyi_vmd/main').resolve()
-        bg = args.background.resolve() if args.background else (ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg').resolve()
+        bg = args.background.resolve() if args.background else (ROOT / 'projects/live_stage/wardrobe/live_stage.bg').resolve()
     if not banks.is_dir():
         raise FileNotFoundError(f'Stage motion directory not found: {banks}')
     bank_paths = {name: local(banks, name) for name in BANKS}

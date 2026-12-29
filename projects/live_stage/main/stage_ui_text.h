@@ -1,5 +1,5 @@
-#ifndef TIANYI_STAGE_UI_TEXT_H
-#define TIANYI_STAGE_UI_TEXT_H
+#ifndef LIVE_STAGE_UI_TEXT_H
+#define LIVE_STAGE_UI_TEXT_H
 
 /* UI strings for Live Stage Bluetooth Speaker (full common CJK font bundled). */
 #define STAGE_UI_PANEL "切换角色 小悠 柠小柚 舞台 自由舞蹈 蓝牙跟拍 桌面陪伴 星夜 霓虹 暖霞 灯光 切换服装 暂无其他服装 校时 时 分 完成"
@@ -50,4 +50,4 @@
 #define STAGE_UI_FOLLOW_VIBE_EN "Follow Vibe"
 #define STAGE_UI_NEVER_EN "Never"
 
-#endif /* TIANYI_STAGE_UI_TEXT_H */
+#endif /* LIVE_STAGE_UI_TEXT_H */

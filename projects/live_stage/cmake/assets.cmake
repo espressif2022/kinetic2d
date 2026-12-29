@@ -57,7 +57,7 @@ add_custom_command(
         "${STAGE_DIR}/main/stage_ui_text.h"
         "${STAGE_FONT_FILE}"
         "${STAGE_FONT_DIR}/scripts/glyph_provider.py"
-    COMMENT "Packing Tianyi Live Stage resources and UI font"
+    COMMENT "Packing Live Stage resources and UI font"
     VERBATIM)
 
 add_custom_target(stage_assets ALL DEPENDS "${ASSETS_BIN}")

@@ -1,5 +1,5 @@
-#ifndef TIANYI_STAGE_FX_H
-#define TIANYI_STAGE_FX_H
+#ifndef LIVE_STAGE_FX_H
+#define LIVE_STAGE_FX_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -30,4 +30,4 @@ void stage_fx_draw_foreground(uint16_t *frame, float time, float actor_x, float 
 }
 #endif
 
-#endif /* TIANYI_STAGE_FX_H */
+#endif /* LIVE_STAGE_FX_H */

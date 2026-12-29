@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack the standalone Tianyi Live Stage Bluetooth speaker assets.bin."""
+"""Pack the standalone Live Stage Bluetooth speaker assets.bin."""
 
 import argparse
 import json
@@ -177,7 +177,7 @@ def _host_run(command, label, cwd=None):
 
 def validate_stage(files, *, preview=False, ms=0):
     """Exercise the actual primary, secondary, motion and hand loaders together."""
-    host = ROOT / "projects/tianyi_stage/host"
+    host = ROOT / "projects/live_stage/host"
     build = ROOT / "build/stage-pack-check-native"
     build.mkdir(exist_ok=True, parents=True)
     with directory_lock(build):

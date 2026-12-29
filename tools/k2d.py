@@ -119,7 +119,7 @@ def inspect(path, r):
     r['candidate_targets'] = {
         'quick_face': ['ems1', *SHOWCASES], 'motion_rig': ['ems1', *SHOWCASES],
         'ems1': ['ems1', *SHOWCASES],
-        'rig2': ['tianyi_stage'], 'hands': ['tianyi_stage']
+        'rig2': ['live_stage'], 'hands': ['live_stage']
     }.get(route, []) if r['source_available'] or kind in ('ems1', 'rig2', 'hnd1') else []
     r['checks'].append('input_type')
     if path.is_file():
@@ -178,7 +178,7 @@ def inspect(path, r):
         'recipe': 'Supply an image and pass this JSON via --recipe.',
         'rig1': 'Use the legacy stage packer with explicit --allow-rig1.',
         'ems1': 'Validate with the intended player. Original source cannot be inferred.',
-        'rig2': 'Validate with tianyi_stage. Original source cannot be inferred.',
+        'rig2': 'Validate with live_stage. Original source cannot be inferred.',
         'motion_zip': 'Import into a new directory to verify all digests and recompile.',
         'stage_zip': 'Import into a new directory to verify all digests and recompile.',
     }.get(kind, 'Validate the input with the intended target.')
@@ -257,7 +257,7 @@ def run_ems(path, kind, args, work, r):
     r['runtime_sha256'] = rig.digest(data)
     r['budget']['runtime_bytes'] = len(data)
     if target not in (None, 'ems1', *SHOWCASES):
-        raise ValueError(f'EMS1 cannot target {target}; tianyi_stage uses RIG2')
+        raise ValueError(f'EMS1 cannot target {target}; live_stage uses RIG2')
     portrait = target == SHOWCASES[0] or kind in ('image', 'quick_zip', 'quick_project')
     mode = 'catalog-portrait' if portrait else 'catalog'
     probe = _run_native(model, mode, None, {}, [])
@@ -295,8 +295,8 @@ def run_ems(path, kind, args, work, r):
 
 
 def run_stage(path, kind, args, r):
-    if args.target not in (None, 'tianyi_stage'):
-        raise ValueError('RIG2 requires tianyi_stage')
+    if args.target not in (None, 'live_stage'):
+        raise ValueError('RIG2 requires live_stage')
     if args.command == 'register':
         raise ValueError('RIG2 is a stage role, not a wardrobe portrait')
     if args.command in ('import', 'export') and kind == 'rig2':
@@ -311,7 +311,7 @@ def run_stage(path, kind, args, r):
     r['scope'] = manifest['scope']
     if args.command == 'pack':
         import register_avatar
-        project = ROOT / 'projects/tianyi_stage'
+        project = ROOT / 'projects/live_stage'
         font = args.font_file or project / 'managed_components/78__xiaozhi-fonts' / 'cbin/font_noto_sans_common_16_4.bin'
         labels = project / 'main/stage_ui_text.h'
         if args.out.resolve() in {font.resolve(), labels.resolve()}:
@@ -361,7 +361,7 @@ def execute(args, r, work):
         raise ValueError('register requires a compiled EMS1 portrait')
     if args.ms < 0 or args.ms > 3600000 or (cmd != 'preview' and (args.ms or args.angle or args.clip)):
         raise ValueError('Use --ms (0..3600000), --angle and --clip for preview only')
-    if (r['route'] == 'rig2' or args.target == 'tianyi_stage') and (args.clip or args.angle):
+    if (r['route'] == 'rig2' or args.target == 'live_stage') and (args.clip or args.angle):
         raise ValueError('Stage previews sample the dance bank by --ms')
     if not math.isfinite(args.angle) or not 0 <= args.clip <= 65535:
         raise ValueError('Expected a finite angle and a clip index in 0..65535')
@@ -380,10 +380,10 @@ def execute(args, r, work):
     if args.out:
         dest = args.out.resolve()
         managed = [ROOT / 'projects' / name / 'assets' for name in SHOWCASES]
-        managed.append(ROOT / 'projects/tianyi_stage/wardrobe')
+        managed.append(ROOT / 'projects/live_stage/wardrobe')
         if dest.name == 'catalog.json' or any(dest.is_relative_to(d.resolve()) for d in managed):
             raise ValueError('Output would overwrite managed assets. Use a build directory.')
-        if dest in {BANK / n for n in rig.BANKS} or dest == ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg':
+        if dest in {BANK / n for n in rig.BANKS} or dest == ROOT / 'projects/live_stage/wardrobe/live_stage.bg':
             raise ValueError('Output would overwrite a built-in stage dependency')
         if path.is_dir() and dest.is_relative_to(path) and dest.exists():
             raise ValueError('Use a new output path to preserve the editable project')
@@ -438,8 +438,8 @@ def execute(args, r, work):
     if r['route'] == 'rig2':
         data = run_stage(path, kind, args, r)
     elif r['route'] == 'hands':
-        if cmd not in ('build', 'validate') or args.target not in (None, 'tianyi_stage'):
-            raise ValueError('Hands support build/validate for tianyi_stage')
+        if cmd not in ('build', 'validate') or args.target not in (None, 'live_stage'):
+            raise ValueError('Hands support build/validate for live_stage')
         from hand_atlas import compile_hands
         from registered_art import compile_sheet
         data = compile_hands(path) if kind == 'hand_manifest' else path.read_bytes()
@@ -484,7 +484,7 @@ def main():
     p.add_argument('--route', choices=sorted(set(ROUTES.values())))
     p.add_argument('--profile', choices=['source', 'body1', 'body2'])
     p.add_argument('--scope', choices=['model', 'stage'])
-    p.add_argument('--target', choices=['ems1', 'tianyi_stage', *SHOWCASES])
+    p.add_argument('--target', choices=['ems1', 'live_stage', 'tianyi_stage', *SHOWCASES])
     p.add_argument('--anchors')
     p.add_argument('--ms', type=int, default=0)
     p.add_argument('--clip', type=int, default=0)
@@ -502,6 +502,8 @@ def main():
              outputs=[], diagnostics=[], checks=[], skipped=['hardware', 'visual_review'], budget={})
     try:
         args = p.parse_args()
+        if args.target == 'tianyi_stage':
+            args.target = 'live_stage'
         r.update(command=args.command, target=args.target)
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(sys.stderr):
             execute(args, r, Path(tmp))

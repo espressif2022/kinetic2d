@@ -31,7 +31,7 @@
 
 以下蓝牙双歌姬舞台演示角色素材与预览动图**不适用**代码部分的 Apache-2.0 协议，仅随工程用于非商业性技术演示，严禁商业使用或再分发：
 
-- **小悠 / 标准 RIG2 舞台演示角色（`examples/rig2/xiaoyou/`、`examples/rig2/standard-pair.png`、`projects/tianyi_stage/wardrobe/live_stage.bg`、`docs/images/stage-tianyi.gif`）**
+- **小悠 / 标准 RIG2 舞台演示角色（`examples/rig2/xiaoyou/`、`examples/rig2/standard-pair.png`、`projects/live_stage/wardrobe/live_stage.bg`、`docs/images/stage-tianyi.gif`）**
   - 舞台演示角色与背景素材，仅作非商业性技术演示。
 - **柠小柚 / RIG2 演示角色与共享手型（`examples/rig2/ningxiaoyou/`、`examples/rig2-hands/hands.png`、`docs/images/stage-ningxiaoyou.gif`、`docs/images/ningxiaoyou-concert.png`）**
   - 按参考图生成并手工分层标注的 RIG2 / HND1 验证素材，含头部、服饰、表情、薄翼、手型与背景图集（`costume.png`、`wing.png`、`palms.png`、`vocal.png`、`reverse.png`、`rest.png`、`delight.png`、`garden.png` 等），仅作非商业性技术演示。

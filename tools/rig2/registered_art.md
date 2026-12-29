@@ -7,7 +7,7 @@
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
 B="$PWD/build/stage-check"
-cmake -S projects/tianyi_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
+cmake -S projects/live_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$B" --target stage_vmd_test -j
 python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json "$B/xiaoyou.rig2"
 python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json "$B/ning.rig2"

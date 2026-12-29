@@ -77,7 +77,7 @@ Dafeiyu features the character 溟月 by 上善无形, with rigging based on wor
 | Goal | Quick Face | Motion Rig | 2.5D Stage · RIG2 |
 | --- | --- | --- | --- |
 | Starting material | One front-facing portrait | Layered SVGs, pivots and tracks | Multi-view layered PNG atlases and `manifest.json` |
-| Output & player | EMS1 → `em_scene_player` | EMS1 → `em_scene_player` | RIG2 (plus legacy 16-view EMS1) → `tianyi_vmd/demo.c` |
+| Output & player | EMS1 → `em_scene_player` | EMS1 → `em_scene_player` | RIG2 → `tianyi_vmd/demo.c` |
 | Expression and interaction | Calibrate eyes and mouth for blinks, speech, 8 expressions and head movement | Bind facial expressions, limbs and live input to separate channels | Live Bluetooth beat/vocal analysis driving full-body dance, lip-sync and hand poses |
 | Turns and motion | Designed for front-facing portraits | Supply views and gaits, with optional outfits | Shared offline VMD/VRMA dance and idle banks with 360° view switching |
 
@@ -110,7 +110,7 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 <a id="stage"></a>
 ### 2.5D Skeletal Stage & RIG2 (Bluetooth Dual-Idol)
 
-Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repository includes a **2.5D skeletal stage pipeline** (`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`) built on `emote_motion`. It drives full-body dances and lip-sync from pre-packed VMD/VRMA motion banks and live Bluetooth A2DP beat/vocal analysis. Both previews below are rendered by the same native C player on the same dance bank:
+Alongside Quick Face and Motion Rig (both driven by `em_scene_player`), the repository includes a **2.5D skeletal stage pipeline** (`projects/live_stage` + `projects/tianyi_vmd` + `tools/rig2`) built on `emote_motion`. It drives full-body dances and lip-sync from pre-packed VMD/VRMA motion banks and live Bluetooth A2DP beat/vocal analysis. Both previews below are rendered by the same native C player on the same dance bank:
 
 | Xiaoyou · Canonical RIG2 | Ningxiaoyou · Canonical RIG2 |
 | :---: | :---: |
@@ -121,11 +121,11 @@ Stage character art is for non-commercial technical demonstrations only; the fou
 
 [Ningxiaoyou’s concert example](examples/rig2/README.md#concert) includes the layered model, hand poses and stage, with a fixed full-body shot and a moving camera. Both performers use the unified [canonical RIG2 pipeline](examples/rig2/README.md#双-rig2-舞台) with the Xiaoyou atlas and Ningxiaoyou’s Starlight Garden concert rig.
 
-The stage switches live between dual RIG2 roles. See [Bluetooth stage build notes](projects/tianyi_stage/README.md), [RIG2 examples](examples/rig2/README.md), [shared HND1 hand poses](examples/rig2-hands/README.md), and [RIG2 packaging notes](tools/rig2/registered_art.md).
+The stage switches live between dual RIG2 roles. See [Bluetooth stage build notes](projects/live_stage/README.md), [RIG2 examples](examples/rig2/README.md), [shared HND1 hand poses](examples/rig2-hands/README.md), and [RIG2 packaging notes](tools/rig2/registered_art.md).
 
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
-cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
+cmake -S projects/live_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
 cmake --build build/stage-check --target stage_vmd_test stage_concert -j
 ctest --test-dir build/stage-check --output-on-failure
 python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json build/stage-check/xiaoyou.rig2
@@ -157,7 +157,7 @@ The following apps require `MOSAICO_VIBE_ROOT` pointing to an esp-mosaico-vibe c
 | --- | --- |
 | [Ten portraits (8 expressions)](projects/quick_face_showcase/README.md) | `idf.py --preview -C projects/quick_face_showcase build` |
 | [Full-body characters](projects/roster_showcase/README.md) | `idf.py --preview -C projects/roster_showcase build` |
-| [Bluetooth dual-idol stage](projects/tianyi_stage/README.md) | `idf.py --preview -C projects/tianyi_stage build` (see project README for dual-role flags) |
+| [Bluetooth dual-idol stage](projects/live_stage/README.md) | `idf.py --preview -C projects/live_stage build` (see project README for dual-role flags) |
 | [XiaoZhi voice assistant](projects/xiaozhi_dafeiyu/README.md) | `./projects/xiaozhi_dafeiyu/build.sh` |
 
 ## Agent skills

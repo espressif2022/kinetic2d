@@ -14,7 +14,7 @@
 ```sh
 B="$PWD/build/stage-garden"
 python3 -m pip install -r tools/rig2/requirements.txt
-cmake -S projects/tianyi_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
+cmake -S projects/live_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$B" --target stage_concert stage_vmd_test -j
 python3 examples/rig2/ningxiaoyou/concert.py "$B/show" --player "$B/stage_concert"
 ```
@@ -28,7 +28,7 @@ python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json "$B/xia
 "$B/stage_vmd_test" "$B/xiaoyou.rig2" projects/tianyi_vmd/main "$B/show/concert.rig2" \
   --hand-atlas "$B/show/palms.bin" --expect-mouth --expect-blink
 # 已加载 ESP-IDF 6.2 和 Mosaico 环境
-idf.py --preview -C projects/tianyi_stage -B "$B/device" \
+idf.py --preview -C projects/live_stage -B "$B/device" \
   -DTIANYI_PRIMARY_ROLE="$B/show/concert.rig2" \
   -DTIANYI_SECOND_ROLE="$B/xiaoyou.rig2" \
   -DTIANYI_HAND_ATLAS="$B/show/palms.bin" \
@@ -53,7 +53,7 @@ idf.py --preview -C projects/tianyi_stage -B "$B/device" \
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
 B="$PWD/build/stage-pair"
-cmake -S projects/tianyi_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
+cmake -S projects/live_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$B" --target stage_vmd_test stage_concert -j
 ctest --test-dir "$B" --output-on-failure
 python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json "$B/xiaoyou.rig2"
@@ -65,7 +65,7 @@ python3 tools/rig2/hand_atlas.py examples/rig2/ningxiaoyou/palms.json "$B/palms.
 加载 ESP-IDF 6.2，设置 MOSAICO_VIBE_ROOT，保持上面的 B 变量不变。以下命令仅构建固件（未指定 `TIANYI_PRIMARY_ROLE` 时默认编译打包小悠 `examples/rig2/xiaoyou/manifest.json`）：
 
 ```sh
-idf.py --preview -C projects/tianyi_stage -B "$B/device" \
+idf.py --preview -C projects/live_stage -B "$B/device" \
   -DTIANYI_PRIMARY_ROLE="$B/xiaoyou.rig2" \
   -DTIANYI_SECOND_ROLE="$B/concert.rig2" \
   -DTIANYI_HAND_ATLAS="$B/palms.bin" build

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/quick_face'))
 import register_avatar as register
 from projects.quick_face_showcase.scripts import pack_assets as pack
-from projects.tianyi_stage.scripts import pack_assets as stage
+from projects.live_stage.scripts import pack_assets as stage
 
 PORTRAIT = ROOT / 'projects/quick_face_showcase/assets/bust02.ems1'
 BUILDER = ROOT / 'projects/.xiaozhi_dafeiyu/scripts/build_default_assets.py'

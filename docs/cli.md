@@ -15,11 +15,11 @@ cmake --build tools/quick_face/build -j
 | 正脸 PNG、JPEG、WebP、Quick Face ZIP 或回导目录 | quick_face | EMS1、眨眼、指针与口型，支持胸像注册预检 |
 | motion.scene/1、Motion 工程 | motion_rig | 编译所有视角，检查引用和原生加载。单独 SVG 或 actions 只做识别 |
 | EMS1 | ems1 | 查看皮肤和角度，按目标验证或预览。可编辑源需要另行提供 |
-| 舞台清单、RIG2、舞台工程 | rig2 | tianyi_stage 加载、可选双角色切换、手型及动作。改密度和导出需要源工程 |
+| 舞台清单、RIG2、舞台工程 | rig2 | live_stage 加载、可选双角色切换、手型及动作。改密度和导出需要源工程 |
 | 手型清单、HND1 | hands | build、validate，使用原生舞台和默认主角 |
 | RIG1、SNG1、ZBG1 | 辅助识别 | 兼容旧包用专用脚本。ZBG1 检查尺寸和解压 |
 
-`candidate_targets` 列出候选项。用 `validate --target` 测试指定目标。ems1 做通用视图加载，quick_face_showcase 还检查胸像行为。roster_showcase、xiaozhi_dafeiyu 的目录、可用动作和容量在注册试打包时核对。tianyi_stage 需要舞台播放器可加载的模型，视图数量不能单独证明兼容性。预览不会更改 catalog、刷机或推送。
+`candidate_targets` 列出候选项。用 `validate --target` 测试指定目标。ems1 做通用视图加载，quick_face_showcase 还检查胸像行为。roster_showcase、xiaozhi_dafeiyu 的目录、可用动作和容量在注册试打包时核对。live_stage 需要舞台播放器可加载的模型，视图数量不能单独证明兼容性。预览不会更改 catalog、刷机或推送。
 
 ## Quick Face
 
@@ -55,7 +55,7 @@ M=examples/rig2/ningxiaoyou
 python3 tools/k2d.py export "$M/concert.json" --hands "$M/palms.json" \
   --companion examples/rig2/xiaoyou/manifest.json --out build/show.k2d
 python3 tools/k2d.py import build/show.k2d --out build/show
-python3 tools/k2d.py validate build/show --target tianyi_stage
+python3 tools/k2d.py validate build/show --target live_stage
 for profile in body1 body2; do
   python3 tools/k2d.py build build/show --profile "$profile" --out "build/$profile.rig2"
   python3 tools/k2d.py preview build/show --profile "$profile" --shot full --ms 1200 \
@@ -83,3 +83,5 @@ python3 tools/k2d.py register build/lihe.ems1 --target roster_showcase \
 ```
 
 先检查返回的 plan、packed_bytes 和 remaining_bytes。小智目标先按项目说明 prepare，并提供 `--base-assets`。确认写入后将 `--dry-run` 改为 `--write`。同名更新还需要 `--force`。保留原 catalog 和模型以便恢复。若写入被中断，先检查注册目录旁的 .register-*/pending.json 与 original 备份。
+
+旧脚本的 `--target tianyi_stage` 仍可使用，结果中的规范名称为 `live_stage`。

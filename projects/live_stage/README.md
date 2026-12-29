@@ -18,7 +18,7 @@ ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP �
 
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
-cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
+cmake -S projects/live_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
 cmake --build build/stage-check --target stage_vmd_test stage_concert -j
 ctest --test-dir build/stage-check --output-on-failure
 python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json build/stage-check/xiaoyou.rig2
@@ -43,10 +43,10 @@ export MOSAICO_VIBE_ROOT=/path/to/esp-mosaico-vibe
 python -m pip install -r tools/rig2/requirements.txt
 
 # 仅打包默认主角色（小悠 RIG2）
-idf.py --preview -C projects/tianyi_stage build
+idf.py --preview -C projects/live_stage build
 
 # 同时打包柠小柚（RIG2）与共享五姿态手型（HND1），上板后在左上角菜单切换角色
-idf.py --preview -C projects/tianyi_stage \
+idf.py --preview -C projects/live_stage \
   -DTIANYI_SECOND_ROLE="$PWD/build/stage-check/ning.rig2" \
   -DTIANYI_HAND_ATLAS="$PWD/build/stage-check/hands.bin" \
   build
@@ -59,7 +59,7 @@ idf.py --preview -C projects/tianyi_stage \
 ```sh
 cd "$MOSAICO_VIBE_ROOT"
 python3 mosaico.py iris system-update \
-  --project /path/to/kinetic2d/projects/tianyi_stage \
+  --project /path/to/kinetic2d/projects/live_stage \
   --device-id "$DEVICE_ID"
 ```
 

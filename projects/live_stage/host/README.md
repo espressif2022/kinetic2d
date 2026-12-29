@@ -4,7 +4,7 @@
 
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
-cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
+cmake -S projects/live_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
 cmake --build build/stage-check --target stage_vmd_test stage_concert -j 4
 ctest --test-dir build/stage-check --output-on-failure
 ```
