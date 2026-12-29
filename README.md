@@ -6,7 +6,7 @@
 
 <img src="docs/images/kinetic2d.gif" width="752" alt="栗禾随音量开口，Mochi 挥手转身，星绫看向移动的蓝点">
 
-主机 C 播放器实帧。栗禾的口型由模拟音量驱动，星绫的视线跟随蓝色指针。
+演示使用主机 C 播放器，输入为模拟音量和指针位置。
 
 ## 从手头的素材开始
 
@@ -30,7 +30,7 @@ ctest --test-dir build/mini --output-on-failure
 
 <img src="docs/images/minimal.png" width="144" alt="最小示例的预期渲染画面">
 
-测试用随仓库提供的栗禾模型渲染静音和张嘴两帧，检查像素变化，并把张嘴帧写到 `build/mini/portrait.ppm`。开发板使用[同一份播放代码](examples/esp32-minimal/main/portrait.c)。
+测试会比较静音与张嘴两帧，并将张嘴帧写入 `build/mini/portrait.ppm`。开发板使用[同一份播放代码](examples/esp32-minimal/main/portrait.c)。
 
 <a id="quick-face"></a>
 
@@ -46,7 +46,7 @@ ctest --test-dir build/mini --output-on-failure
 
 ## Motion Rig · 编排全身动作
 
-潮汐观察员的三个视角共用一条 1.6 秒的挥手轨道。把袖子旋转绑定的 `scale` 从 `0.38` 调到 `0.20`，挥手幅度会变小，每个视角仍按自己的部件顺序绘制衣袖。走跑角色还可以按移动距离推进步态，并按朝向切换画稿。
+潮汐观察员的三个视角共用一条 1.6 秒的挥手轨道。袖子的旋转幅度由动作绑定控制，衣袖与外套的遮挡关系则由各视角的绘制顺序决定。走跑角色还可以按移动距离推进步态，并按朝向切换画稿。
 
 <img src="docs/images/tidewatch.gif" width="590" alt="潮汐观察员从左侧、正面和右侧同步挥手">
 
@@ -54,13 +54,11 @@ ctest --test-dir build/mini --output-on-failure
 
 <a id="stage"></a>
 
-## Live Stage · 随蓝牙节拍选舞
+## Live Stage · 节拍驱动的双角色舞台
 
-ESP32-S31 接收蓝牙 A2DP 音频，按节拍和强度从六段舞中挑选动作，并根据人声驱动口型。小悠和柠小柚共用舞库，可在板上实时换人。制作自有舞台角色需要多视角分层图集与模型清单，已有 RIG2 包也能直接参与构建。
+小悠与柠小柚共用六段编舞，支持在 ESP32-S31 上实时切换。舞台从蓝牙 A2DP 音频中提取节拍和强度，在乐句边界选择下一段动作，并用人声信号驱动口型。
 
-<img src="docs/images/live-stage-roles.webp" width="722" alt="ESP32-S31 舞台切换前后，小悠和柠小柚的板端截图">
-
-实机切换前后各截一帧，左为小悠，右为柠小柚。默认构建打包小悠，双角色构建另选柠小柚与手型图集。
+<img src="docs/images/live-stage-roles.webp" width="722" alt="小悠侧倾举手，柠小柚转身舒展双臂，RIG2 主机渲染">
 
 [构建双角色舞台与选舞规则](projects/live_stage/README.md) · [制作 RIG2 模型](examples/rig2/README.md) · [查看舞台角色来源](THIRD_PARTY_NOTICES.md)
 

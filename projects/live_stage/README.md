@@ -4,7 +4,7 @@ ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP �
 
 蓝牙跟拍模式按拍速、音频能量和能量变化选舞，每 8 或 16 拍选择下一段。两位角色共用六段舞，低强度以 sway 和 starlight 为主，中高强度可以选到 Salsa，高强度还会加入 Shuffle。切换时会比较前后姿势并降低最近用过的舞段权重。
 
-![ESP32-S31 双 RIG2 实机切换，左为小悠，右为柠小柚](../../docs/images/live-stage-roles.webp)
+![小悠与柠小柚的 RIG2 舞姿，主机渲染](../../docs/images/live-stage-roles.webp)
 
 [柠小柚「星光花园」](../../examples/rig2/README.md#concert)提供主机演唱会样片和板端组合构建命令。可用 `TIANYI_STAGE_BACKGROUND` 指定 480 × 480 RGB565 的 ZBG1 背景，清空该选项即可恢复默认背景。
 

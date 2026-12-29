@@ -6,7 +6,7 @@
 
 <img src="docs/images/kinetic2d.gif" width="752" alt="Lihe opens her mouth, Mochi waves and turns, and Xingling looks toward a moving blue dot">
 
-Frames from the native C player. A simulated audio level drives Lihe’s mouth, and Xingling follows the blue pointer.
+Rendered by the native C player with simulated audio levels and pointer input.
 
 ## Choose a starting point
 
@@ -46,7 +46,7 @@ Drop a front-facing PNG, JPEG or WebP into the local Studio. Align the eyes and 
 
 ## Motion Rig · Animate the whole body
 
-Three views of Tidewatch share a 1.6-second wave. Change the sleeve rotation binding’s `scale` from `0.38` to `0.20` to reduce the wave amplitude. Each view retains its own draw order where the sleeve crosses the coat. Walking characters can advance their gait with distance traveled and select artwork by heading.
+Three views of Tidewatch share a 1.6-second wave. The sleeve binding controls the wave amplitude. Each view defines its own draw order where the sleeve crosses the coat. Walking characters can advance their gait with distance traveled and select artwork by heading.
 
 <img src="docs/images/tidewatch.gif" width="590" alt="Left, front and right views of Tidewatch waving in sync">
 
@@ -54,13 +54,11 @@ Three views of Tidewatch share a 1.6-second wave. Change the sleeve rotation bin
 
 <a id="stage"></a>
 
-## Live Stage · Dance to Bluetooth audio
+## Live Stage · Beat-driven choreography
 
-An ESP32-S31 receives Bluetooth A2DP audio, selects phrases from six dance banks using beat and intensity, and animates the mouth in response to vocals. Xiaoyou and Ningxiaoyou share the motion library and can switch places during playback. To add a performer, supply multi-view layered atlases with a manifest or use a compiled RIG2 model.
+Xiaoyou and Ningxiaoyou share six dance banks and can switch during playback on ESP32-S31. The stage tracks beat and intensity in a Bluetooth A2DP stream to select the next phrase, while vocals drive lip sync.
 
-<img src="docs/images/live-stage-roles.webp" width="722" alt="Device captures before and after switching from Xiaoyou to Ningxiaoyou on ESP32-S31">
-
-Two device captures from a role switch. Xiaoyou is on the left and Ningxiaoyou on the right. The default build includes Xiaoyou. The dual-role configuration adds Ningxiaoyou and a hand atlas.
+<img src="docs/images/live-stage-roles.webp" width="722" alt="RIG2 host render of Xiaoyou leaning into a step and Ningxiaoyou turning with both arms raised">
 
 [Build the stage and explore phrase selection](projects/live_stage/README.md) · [Author a RIG2 model](examples/rig2/README.md) · [Stage artwork credits](THIRD_PARTY_NOTICES.md)
 
