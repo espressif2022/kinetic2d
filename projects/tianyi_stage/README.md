@@ -40,6 +40,8 @@ build/stage-check/stage_vmd_test \
 ```sh
 export MOSAICO_VIBE_ROOT=/path/to/esp-mosaico-vibe
 
+python -m pip install -r tools/rig2/requirements.txt
+
 # 仅打包默认主角色（小悠 RIG2）
 idf.py --preview -C projects/tianyi_stage build
 
