@@ -77,7 +77,7 @@ Dafeiyu features the character 溟月 by 上善无形, with rigging based on wor
 | Goal | Quick Face | Motion Rig | 2.5D Stage · RIG2 |
 | --- | --- | --- | --- |
 | Starting material | One front-facing portrait | Layered SVGs, pivots and tracks | Multi-view layered PNG atlases and `manifest.json` |
-| Output & player | EMS1 → `em_scene_player` | EMS1 → `em_scene_player` | RIG2 (plus legacy 16-view EMS1) → `tianyi_vmd/demo.c` |
+| Output & player | EMS1 → `em_scene_player` | EMS1 → `em_scene_player` | RIG2 → `tianyi_vmd/demo.c` |
 | Expression and interaction | Calibrate eyes and mouth for blinks, speech, 8 expressions and head movement | Bind facial expressions, limbs and live input to separate channels | Live Bluetooth beat/vocal analysis driving full-body dance, lip-sync and hand poses |
 | Turns and motion | Designed for front-facing portraits | Supply views and gaits, with optional outfits | Shared offline VMD/VRMA dance and idle banks with 360° view switching |
 

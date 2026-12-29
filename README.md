@@ -82,7 +82,7 @@ python3 tools/quick_face/serve.py
 | 需求 | Quick Face | Motion Rig | 2.5D 舞台 · RIG2 |
 | --- | --- | --- | --- |
 | 起始素材 | 一张正面头像或胸像 | 分层 SVG、节点支点和动作轨道 | 多视角分层 PNG 图集与 `manifest.json` |
-| 输出格式与播放器 | EMS1 → `em_scene_player` | EMS1 → `em_scene_player` | RIG2（并兼容既有 16 视角 EMS1）→ `tianyi_vmd/demo.c` |
+| 输出格式与播放器 | EMS1 → `em_scene_player` | EMS1 → `em_scene_player` | RIG2 → `tianyi_vmd/demo.c` |
 | 表情与交互 | 校准眼嘴，驱动眨眼、口型、8 种表情与头肩跟随 | 将表情、肢体和实时输入绑定到独立通道 | 实时蓝牙节拍/人声共振峰驱动全身舞蹈、口型与手势 |
 | 转身与动作 | 以正面表情为主 | 手工提供视角与步态，支持多套造型 | 共用离线 VMD/VRMA 舞蹈与待机动作包，支持 360° 视角切换 |
 
