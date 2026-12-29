@@ -34,7 +34,7 @@
 以下蓝牙双歌姬舞台演示角色素材与预览动图**不适用**代码部分的 Apache-2.0 协议，仅随工程用于非商业性技术演示，严禁商业使用或再分发：
 
 - **小悠 / 标准 RIG2 舞台演示角色（`examples/rig2/xiaoyou/`、`examples/rig2/standard-pair.png`、`projects/live_stage/wardrobe/live_stage.bg`、`docs/images/stage-tianyi.gif`）**
-  - 舞台演示角色与背景素材，仅作非商业性技术演示。
+  - 舞台演示角色与背景素材，仅作非商业性技术演示。双角色实机截图 `docs/images/live-stage-roles.webp` 同时展示小悠和柠小柚，沿用舞台角色美术的使用限制。
 - **柠小柚 / RIG2 演示角色与共享手型（`examples/rig2/ningxiaoyou/`、`examples/rig2-hands/hands.png`、`docs/images/stage-ningxiaoyou.gif`、`docs/images/ningxiaoyou-concert.png`）**
   - 角色外观参考自小红书账号「浅林柠小柚」（小红书号 1445223145，主页署名「By-青柠舍」）发布的柠小柚演唱会系列插画。该账号主页注明「免费下载（商用需告知）」。
   - 项目目前尚未记录明确涵盖角色模型改编、可编辑图集公开分发、商业固件交付或下游再分发的授权。计划用于这些场景时，应向权利人确认具体范围及署名方式。
@@ -47,5 +47,5 @@
 
 - **`examples/host-avatar-scene/`**（`tidewatch`、`clayfox`）：仓库原创极简 SVG 示例。
 - **`projects/roster_showcase/assets/mochi_inspector_native.ems1`**：仓库原创程序化生成角色示例（对应 `docs/images/motion-mochi_inspector.gif`）。
-- **`projects/roster_showcase/assets/lili_native.ems1`、`lingya_native.ems1`、`docs/images/motion-lili.gif`**：本项目本地原创生成的角色与多套换装示例。
+- **`projects/roster_showcase/assets/lili_native.ems1`、`lingya_native.ems1`、`docs/images/motion-lili.gif`**：本项目本地原创生成的角色与多套换装示例。莉莉模型及其预览动图仅供非商业技术演示。
 - **`examples/quick-face-bust/lihe.png`、`projects/quick_face_showcase/assets/bust*.ems1`**：本项目使用图像生成工具制作的原创胸像，经过人工五官校准。首页动图由栗禾、Mochi 和星绫三个场景包在主机上渲染。最小示例复用栗禾模型。
