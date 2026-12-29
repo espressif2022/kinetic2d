@@ -2,9 +2,9 @@
 
 ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP 音箱链路与实时节拍/人声共振峰分析，由 `projects/tianyi_vmd/main/demo.c` 播放离线 VMD/VRMA 舞蹈与待机动作，在 480 × 480 圆屏上统一以规范化 **RIG2** 角色包驱动小悠与柠小柚实时切换。
 
-| 小悠 · 规范化 RIG2 | 柠小柚 · 规范化 RIG2 |
-| :---: | :---: |
-| ![小悠舞台预览](../../docs/images/stage-tianyi.gif) | ![柠小柚舞台预览](../../docs/images/stage-ningxiaoyou.gif) |
+蓝牙跟拍模式按拍速、音频能量和能量变化选舞，每 8 或 16 拍选择下一段。两位角色共用六段舞，低强度以 sway 和 starlight 为主，中高强度可以选到 Salsa，高强度还会加入 Shuffle。切换时会比较前后姿势并降低最近用过的舞段权重。
+
+![小悠与柠小柚的 RIG2 舞姿，主机渲染](../../docs/images/live-stage-roles.webp)
 
 [柠小柚「星光花园」](../../examples/rig2/README.md#concert)提供主机演唱会样片和板端组合构建命令。可用 `TIANYI_STAGE_BACKGROUND` 指定 480 × 480 RGB565 的 ZBG1 背景，清空该选项即可恢复默认背景。
 
