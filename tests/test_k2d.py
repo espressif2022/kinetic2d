@@ -48,8 +48,8 @@ class K2dCli(unittest.TestCase):
             self.assertFalse(data["source_available"])
             self.assertEqual(renamed.read_bytes(), before)
 
-    def test_validate_rejects_ems1_for_tianyi_stage(self):
-        data = self.payload(self.invoke("validate", PORTRAIT, "--target", "tianyi_stage"), False)
+    def test_validate_rejects_ems1_for_live_stage(self):
+        data = self.payload(self.invoke("validate", PORTRAIT, "--target", "live_stage"), False)
         self.assertTrue(any("rig2" in str(item).lower()
                             for item in data["diagnostics"]))
 
@@ -84,10 +84,10 @@ class K2dCli(unittest.TestCase):
 
     def test_stage_accepts_xiaoyou_rig2_and_hands(self):
         xiaoyou = ROOT / 'examples/rig2/xiaoyou/manifest.json'
-        data = self.payload(self.invoke('validate', xiaoyou, '--target', 'tianyi_stage'), True)
+        data = self.payload(self.invoke('validate', xiaoyou, '--target', 'live_stage'), True)
         self.assertIn('native_stage_load', data['checks'])
         palms = ROOT / 'examples/rig2/ningxiaoyou/palms.json'
-        hand_data = self.payload(self.invoke('validate', palms, '--target', 'tianyi_stage'), True)
+        hand_data = self.payload(self.invoke('validate', palms, '--target', 'live_stage'), True)
         self.assertIn('native_stage_load', hand_data['checks'])
 
     def test_bad_option_is_json_and_register_needs_explicit_intent(self):
@@ -179,7 +179,7 @@ class K2dCli(unittest.TestCase):
             # Explicit --scope stage bundles motion banks and backdrop as a closed collection.
             stage_arc, stage_proj = Path(tmp) / 'stage.k2d', Path(tmp) / 'closed'
             self.payload(self.invoke('export', CONCERT, '--background',
-                                     ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg',
+                                     ROOT / 'projects/live_stage/wardrobe/live_stage.bg',
                                      '--out', stage_arc), False)
             staged = self.payload(self.invoke(
                 'export', CONCERT, '--scope', 'stage', '--out', stage_arc), True)
@@ -215,7 +215,7 @@ class K2dCli(unittest.TestCase):
             self.assertEqual(dance.read_bytes(), before_dance)
             # Also reject overwriting custom --background or hand sheet PNG
             bg = t / 'custom.bg'
-            shutil.copyfile(ROOT / 'projects/tianyi_stage/wardrobe/live_stage.bg', bg)
+            shutil.copyfile(ROOT / 'projects/live_stage/wardrobe/live_stage.bg', bg)
             before_bg = bg.read_bytes()
             res_bg = self.payload(self.invoke(
                 'build', rig2, '--background', bg, '--out', bg), False)
@@ -256,7 +256,7 @@ class K2dCli(unittest.TestCase):
                 self.assertEqual(z.read('stage/dance.bin'), swapped)
 
     def test_pack_assets_depfile_tracks_manifest_png_sheets(self):
-        pack_script = ROOT / 'projects/tianyi_stage/scripts/pack_assets.py'
+        pack_script = ROOT / 'projects/live_stage/scripts/pack_assets.py'
         with tempfile.TemporaryDirectory() as tmp:
             t = Path(tmp)
             art = t / 'art'

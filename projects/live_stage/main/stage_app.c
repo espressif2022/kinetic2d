@@ -1306,7 +1306,7 @@ bool stage_app_init(stage_app_t *app) {
         show_hud_toast(app, device_text(app, STAGE_UI_BT_WAIT, STAGE_UI_BT_WAIT_EN), 3200);
     }
     xTaskCreate(battery_task, "stage_bat", 3072, app, 1, NULL);
-    ESP_LOGI(kTag, "Tianyi Live Stage BT Speaker ready");
+    ESP_LOGI(kTag, "Live Stage BT Speaker ready");
     return true;
 }
 

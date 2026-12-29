@@ -14,7 +14,7 @@ python3 tools/k2d.py inspect "$M/concert.json" --json
 python3 tools/k2d.py export "$M/concert.json" --hands "$M/palms.json" \
   --companion examples/rig2/xiaoyou/manifest.json --out "$B/show.k2d"
 python3 tools/k2d.py import "$B/show.k2d" --out "$B/fresh"
-python3 tools/k2d.py validate "$B/fresh" --target tianyi_stage
+python3 tools/k2d.py validate "$B/fresh" --target live_stage
 for profile in body1 body2; do
   python3 tools/k2d.py preview "$B/fresh" --ms 1200 --profile "$profile" --out "$B/$profile.png"
 done

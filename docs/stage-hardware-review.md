@@ -12,7 +12,7 @@
 
 ## 内存与时延
 
-保留从冷启动至结束的时间戳。在 [stage_app.c](../projects/tianyi_stage/main/stage_app.c) 中找 `LiveStage` 和 `free bytes`。记录 `internal`、`psram` 及历史最低空闲 `min_psram`。历史最低值可能包含启动和此前场景，比较独立场景需重新冷启动或单独测量区间最低值。用同一内存池总量减最低空闲量估算峰值。报告中的纹理展开大小和表情缓存不能直接换算成整机峰值。
+保留从冷启动至结束的时间戳。在 [stage_app.c](../projects/live_stage/main/stage_app.c) 中找 `LiveStage` 和 `free bytes`。记录 `internal`、`psram` 及历史最低空闲 `min_psram`。历史最低值可能包含启动和此前场景，比较独立场景需重新冷启动或单独测量区间最低值。用同一内存池总量减最低空闲量估算峰值。报告中的纹理展开大小和表情缓存不能直接换算成整机峰值。
 
 | 场景 | 运行时长 | 空闲 internal / psram | min_psram | 峰值估算 | 日志位置 |
 |---|---|---|---|---|---|
@@ -32,7 +32,7 @@
 
 记录操作触发到目标角色首个完整画面的时延。两个方向分别统计次数、P50、P95、最大值，注明花屏、黑帧、手型丢失与音频中断时间点。
 
-从 [stage_bt.c](../projects/tianyi_stage/main/stage_bt.c) 对照 `BT stats` 的包数、drops、buf、streaming、rate。记录配对和重连成功次数、连续播放时长、可闻爆音和断续、AVRCP 播放控制响应，关联异常前后的内存与帧率。
+从 [stage_bt.c](../projects/live_stage/main/stage_bt.c) 对照 `BT stats` 的包数、drops、buf、streaming、rate。记录配对和重连成功次数、连续播放时长、可闻爆音和断续、AVRCP 播放控制响应，关联异常前后的内存与帧率。
 
 ## 两档同镜头对照
 

@@ -9,7 +9,7 @@
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
 B="$PWD/build/stage-check"
-cmake -S projects/tianyi_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
+cmake -S projects/live_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$B" --target stage_vmd_test -j
 python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json "$B/xiaoyou.rig2"
 python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json "$B/ning.rig2"
@@ -19,7 +19,7 @@ python3 tools/rig2/hand_atlas.py examples/rig2-hands/hand.json "$B/hands.bin"
   --hand-atlas "$B/hands.bin"
 ```
 
-移除最后的 `--hand-atlas "$B/hands.bin"` 可测试原有的手部渲染。该测试只在终端报告结果。查看[星光花园样片与双角色构建步骤](../rig2/README.md#concert)时，注意演唱会使用下方的专用手型。静态手套、持物或者非人形角色不宜套用这组肤色和姿势。舞台资源构建时给 `projects/tianyi_stage/scripts/pack_assets.py` 增加 `--hand-atlas "$B/hands.bin"`，可与 `--role-rig` 一起使用。默认构建不带手型包。
+移除最后的 `--hand-atlas "$B/hands.bin"` 可测试原有的手部渲染。该测试只在终端报告结果。查看[星光花园样片与双角色构建步骤](../rig2/README.md#concert)时，注意演唱会使用下方的专用手型。静态手套、持物或者非人形角色不宜套用这组肤色和姿势。舞台资源构建时给 `projects/live_stage/scripts/pack_assets.py` 增加 `--hand-atlas "$B/hands.bin"`，可与 `--role-rig` 一起使用。默认构建不带手型包。
 
 [星光花园手型](../rig2/ningxiaoyou/palms.json)使用两个可选字段。`mirror` 同时翻转纹理、腕心和指根，默认关闭。`open_height` 指定张手时裁切框顶端到腕心的目标纹理高度，默认 32。打包后的每张贴图不能超过 64 × 64。
 

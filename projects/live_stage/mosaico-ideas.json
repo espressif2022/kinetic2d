@@ -6,7 +6,7 @@
     "category_id": 29,
     "tags": ["蓝牙音箱", "桌面陪伴", "音乐互动", "Motion Rig"]
   },
-  "firmware": "build/tianyi_stage-system-update.irisfw",
+  "firmware": "build/live_stage-system-update.irisfw",
   "website": {
     "readme": "release/README.md",
     "covers": ["release/01-cover.png", "release/02-sway.png", "release/03-neon.png", "release/04-walk.png", "release/05-sunset.png"]

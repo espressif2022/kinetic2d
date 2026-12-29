@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(tianyi_host C CXX)
+project(live_stage_host C CXX)
 add_subdirectory(../../../components/emote_motion emote_motion EXCLUDE_FROM_ALL)
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 get_filename_component(TIANYI_VMD_MAIN "${CMAKE_CURRENT_LIST_DIR}/../../tianyi_vmd/main" ABSOLUTE)

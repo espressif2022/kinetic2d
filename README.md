@@ -115,7 +115,7 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 <a id="stage"></a>
 ### 2.5D 骨骼舞台与 RIG2（蓝牙双歌姬）
 
-除走 `em_scene_player` 的 Quick Face 和 Motion Rig 外，仓库还收录了基于 `emote_motion` 的 **2.5D 骨骼舞台链路**（`projects/tianyi_stage` + `projects/tianyi_vmd` + `tools/rig2`），用离线 VMD/VRMA 动作包与蓝牙 A2DP 实时节拍/人声分析驱动全身舞蹈与口型。下面两张预览由同一份主机端 C 播放器渲染、共用同一段舞蹈动作：
+除走 `em_scene_player` 的 Quick Face 和 Motion Rig 外，仓库还收录了基于 `emote_motion` 的 **2.5D 骨骼舞台链路**（`projects/live_stage` + `projects/tianyi_vmd` + `tools/rig2`），用离线 VMD/VRMA 动作包与蓝牙 A2DP 实时节拍/人声分析驱动全身舞蹈与口型。下面两张预览由同一份主机端 C 播放器渲染、共用同一段舞蹈动作：
 
 | 小悠 · 规范化 RIG2 | 柠小柚 · 规范化 RIG2 |
 | :---: | :---: |
@@ -126,11 +126,11 @@ build/host/emote_scene_loader_tests build/tidewatch.ems1
 
 [柠小柚「星光花园」](examples/rig2/README.md#concert)提供可编辑的人物、手型、舞台和两种镜头的主机预览；[小悠与柠小柚「星光花园」](examples/rig2/README.md#双-rig2-舞台)提供双 RIG2 角色切换与可重编图集。
 
-舞台统一采用规范化 **RIG2** 角色包并支持实时切换双角色，详见 [蓝牙双歌姬舞台构建说明](projects/tianyi_stage/README.md)、[RIG2 示例](examples/rig2/README.md)、[共享手型 HND1](examples/rig2-hands/README.md) 与 [RIG2 打包说明](tools/rig2/registered_art.md)。
+舞台统一采用规范化 **RIG2** 角色包并支持实时切换双角色，详见 [蓝牙双歌姬舞台构建说明](projects/live_stage/README.md)、[RIG2 示例](examples/rig2/README.md)、[共享手型 HND1](examples/rig2-hands/README.md) 与 [RIG2 打包说明](tools/rig2/registered_art.md)。
 
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
-cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
+cmake -S projects/live_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
 cmake --build build/stage-check --target stage_vmd_test stage_concert -j
 ctest --test-dir build/stage-check --output-on-failure
 python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json build/stage-check/xiaoyou.rig2
@@ -177,7 +177,7 @@ idf.py -C examples/esp32-minimal build
 | --- | --- | --- |
 | [Quick Face Showcase](projects/quick_face_showcase/README.md) | 十人胸像轮播、8 种表情与模拟口型 | `idf.py --preview -C projects/quick_face_showcase build` |
 | [Roster Showcase](projects/roster_showcase/README.md) | 全身动作、多视角与交互 | `idf.py --preview -C projects/roster_showcase build` |
-| [蓝牙双歌姬舞台](projects/tianyi_stage/README.md) | 蓝牙 A2DP 节拍舞蹈、EMS1 与 RIG2 双角色切换 | `idf.py --preview -C projects/tianyi_stage build`（双角色参数见工程 README） |
+| [蓝牙双歌姬舞台](projects/live_stage/README.md) | 蓝牙 A2DP 节拍舞蹈、EMS1 与 RIG2 双角色切换 | `idf.py --preview -C projects/live_stage build`（双角色参数见工程 README） |
 | [小智数字人](projects/xiaozhi_dafeiyu/README.md) | 将语音、触摸和表情接入应用 | `./projects/xiaozhi_dafeiyu/build.sh` |
 
 先加载 ESP-IDF 6.2 环境，设置 `MOSAICO_VIBE_ROOT` 指向带板级依赖的 `esp-mosaico-vibe` 工作区。实测 ESP-IDF 提交为 `7b9cc1ac79f865983f59bb8ff3ff43eb74ff1dbe`。只有小智工程需要初始化上游子模块。切换应用前阅读对应项目的分区与更新说明。
