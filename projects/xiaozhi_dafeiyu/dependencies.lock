@@ -272,6 +272,7 @@ dependencies:
     component_hash: db551ae662fc9f883a3518bffbeaab8d174b4909b7c291fc149313430b86786a
     dependencies:
     - name: idf
+      require: private
       version: '>=6.0'
     source:
       registry_url: https://components.espressif.com/
@@ -1059,6 +1060,6 @@ direct_dependencies:
 - waveshare/custom_io_expander_ch32v003
 - waveshare/esp_lcd_sh8601
 - waveshare/esp_lcd_touch_cst9217
-manifest_hash: b7da7bbc523b5aed02e45cdc79ce5c756c9dcf148c47f4f0d6b80c6d3a099224
+manifest_hash: be447eab3d4f155655a087ee66658059db8acc7da61ad5d7e61d0e5aa920dd5a
 target: esp32s31
 version: 3.0.0
