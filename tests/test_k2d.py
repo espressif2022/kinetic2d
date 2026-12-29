@@ -86,6 +86,9 @@ class K2dCli(unittest.TestCase):
         xiaoyou = ROOT / 'examples/rig2/xiaoyou/manifest.json'
         data = self.payload(self.invoke('validate', xiaoyou, '--target', 'live_stage'), True)
         self.assertIn('native_stage_load', data['checks'])
+        legacy = self.payload(self.invoke('validate', xiaoyou, '--target', 'tianyi_stage'), True)
+        self.assertEqual(legacy['target'], 'live_stage')
+        self.assertEqual(legacy['runtime_sha256'], data['runtime_sha256'])
         palms = ROOT / 'examples/rig2/ningxiaoyou/palms.json'
         hand_data = self.payload(self.invoke('validate', palms, '--target', 'live_stage'), True)
         self.assertIn('native_stage_load', hand_data['checks'])
