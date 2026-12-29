@@ -122,15 +122,137 @@ class TurnAlignmentTests(unittest.TestCase):
         self.assertTrue(np.all(np.diff(grid[..., 0], axis=1) > 0))
 
 
-class ProceduralStageMotionTests(unittest.TestCase):
-    def test_checked_in_motion_banks_match_procedural_generator(self):
+class StageMotionAssetTests(unittest.TestCase):
+    def test_checked_in_idle_clips_match_procedural_generator(self):
         from tools.rig2 import generate_stage_motion as gen
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             gen.generate(out, update_tables=False)
-            for name in ('dance.bin', 'extra.bin', 'fingers.bin', 'idle_vrma.bin'):
-                self.assertEqual(
-                    (out / name).read_bytes(),
-                    (gen.VMD_MAIN / name).read_bytes(),
-                    f'{name} diverged from tools/rig2/generate_stage_motion.py',
-                )
+            self.assertEqual(
+                (out / 'idle_vrma.bin').read_bytes(),
+                (gen.VMD_MAIN / 'idle_vrma.bin').read_bytes(),
+                'idle_vrma.bin diverged from tools/rig2/generate_stage_motion.py',
+            )
+
+    def test_checked_in_dance_banks_and_derived_tables_are_consistent(self):
+        from tools.rig2 import generate_stage_motion as gen
+        from tools.rig2 import retarget_stage_motion as retarget
+
+        header = gen.pack_bind_header()
+        dance = (gen.VMD_MAIN / 'dance.bin').read_bytes()
+        extra = (gen.VMD_MAIN / 'extra.bin').read_bytes()
+        fingers = (gen.VMD_MAIN / 'fingers.bin').read_bytes()
+        self.assertEqual(dance[: len(header)], header)
+        stride = gen.FRAMES * gen.BONES * 14
+        self.assertEqual(len(dance), len(header) + stride)
+        self.assertEqual(len(extra), 3 * stride)
+        self.assertEqual(len(fingers), 4 * gen.FRAMES * 10)
+
+        all_keys = np.zeros((4, gen.FRAMES, gen.BONES, 7), dtype='<i2')
+        all_keys[0] = np.frombuffer(dance[len(header):], dtype='<i2').reshape(gen.FRAMES, gen.BONES, 7)
+        all_keys[1:] = np.frombuffer(extra, dtype='<i2').reshape(3, gen.FRAMES, gen.BONES, 7)
+        all_fingers = np.frombuffer(fingers, dtype='u1').reshape(4, gen.FRAMES, 10)
+
+        # Every stored quaternion must be unit-length within int16 quantization tolerance
+        q = all_keys[..., 3:].astype(np.float64) / 32767.0
+        qnorm = np.linalg.norm(q, axis=-1)
+        self.assertTrue(np.all((qnorm >= 0.99) & (qnorm <= 1.01)))
+
+        # Derived phrase_table.inc and pose_bridge in stage_corrections.inc must match the checked-in banks
+        expected_pt = gen.build_phrase_table(all_keys, generator='tools/rig2/retarget_stage_motion.py')
+        self.assertEqual((gen.VMD_MAIN / 'phrase_table.inc').read_text(encoding='utf-8'), expected_pt)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            copy_inc = Path(tmp) / 'stage_corrections.inc'
+            orig_inc = (gen.VMD_MAIN / 'stage_corrections.inc').read_text(encoding='utf-8')
+            copy_inc.write_text(orig_inc, encoding='utf-8')
+            bridges = [
+                gen.build_pose_bridge(all_keys, all_fingers, 2, 576, 3, 240),
+                gen.build_pose_bridge(all_keys, all_fingers, 3, 480, 0, 120),
+            ]
+            gen.update_stage_corrections(copy_inc, bridges, generator='tools/rig2/retarget_stage_motion.py')
+            self.assertEqual(copy_inc.read_text(encoding='utf-8'), orig_inc)
+
+        # Verify pure-NumPy BVH retargeting and SHA-256 verification on a synthetic humanoid BVH
+        self.assertEqual(len(retarget.BANK_SPECS), 4)
+        synthetic_bvh = """HIERARCHY
+ROOT Hips
+{
+  OFFSET 0 0 0
+  CHANNELS 6 Xposition Yposition Zposition Yrotation Xrotation Zrotation
+  JOINT Spine1
+  {
+    OFFSET 0 0.35 0
+    CHANNELS 3 Yrotation Xrotation Zrotation
+    JOINT Neck
+    {
+      OFFSET 0 0.25 0
+      CHANNELS 3 Yrotation Xrotation Zrotation
+      JOINT Head
+      {
+        OFFSET 0 0.15 0
+        CHANNELS 3 Yrotation Xrotation Zrotation
+        End Site { OFFSET 0 0.15 0 }
+      }
+    }
+    JOINT LeftArm
+    {
+      OFFSET 0.18 0.20 0
+      CHANNELS 3 Yrotation Xrotation Zrotation
+      JOINT LeftForeArm
+      {
+        OFFSET 0.28 0 0
+        CHANNELS 3 Yrotation Xrotation Zrotation
+        JOINT LeftHand
+        {
+          OFFSET 0.25 0 0
+          CHANNELS 3 Yrotation Xrotation Zrotation
+          End Site { OFFSET 0.08 0 0 }
+        }
+      }
+    }
+    JOINT RightArm
+    {
+      OFFSET -0.18 0.20 0
+      CHANNELS 3 Yrotation Xrotation Zrotation
+      JOINT RightForeArm
+      {
+        OFFSET -0.28 0 0
+        CHANNELS 3 Yrotation Xrotation Zrotation
+        JOINT RightHand
+        {
+          OFFSET -0.25 0 0
+          CHANNELS 3 Yrotation Xrotation Zrotation
+          End Site { OFFSET -0.08 0 0 }
+        }
+      }
+    }
+  }
+  JOINT LeftFoot
+  {
+    OFFSET 0.10 -0.90 0
+    CHANNELS 3 Yrotation Xrotation Zrotation
+    End Site { OFFSET 0 -0.05 0.15 }
+  }
+  JOINT RightFoot
+  {
+    OFFSET -0.10 -0.90 0
+    CHANNELS 3 Yrotation Xrotation Zrotation
+    End Site { OFFSET 0 -0.05 0.15 }
+  }
+}
+MOTION
+Frames: 12
+Frame Time: 0.0333333
+""" + "\n".join(
+            f"{0.05*i:.4f} 0.95 0 {2*i:.2f} 0 0 " + "0 " * 33
+            for i in range(12)
+        ) + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            bvh_path = Path(tmp) / 'tiny.bvh'
+            bvh_path.write_text(synthetic_bvh, encoding='utf-8')
+            keys_i16, fing_u8 = retarget.retarget_bvh(bvh_path, smooth_win=5)
+            self.assertEqual(keys_i16.shape, (gen.FRAMES, gen.BONES, 7))
+            self.assertEqual(fing_u8.shape, (gen.FRAMES, 10))
+            with self.assertRaisesRegex(ValueError, 'SHA-256 mismatch'):
+                retarget.verify_sha256(bvh_path, '0' * 64)

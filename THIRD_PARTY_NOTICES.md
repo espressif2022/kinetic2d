@@ -8,7 +8,14 @@
 - **`projects/xiaozhi_dafeiyu/`**（MIT）：基于 [`78/xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32)，通过 `third_party/xiaozhi-esp32` 子模块引入，保留原 `LICENSE`。
 - **`projects/xiaozhi_dafeiyu/overlay/components/esp_display_present/`**（Apache-2.0）：来自 `espressif/esp-iot-solution`。
 - **`tools/quick_face/mediapipe/`**（Apache-2.0）：可选通过 `tools/quick_face/fetch_mediapipe.py` 按需下载的 Google MediaPipe Face Landmarker（`@mediapipe/tasks-vision@0.10.21` WASM 运行时与 `face_landmarker.task` float16 模型，Copyright The MediaPipe Authors），详见 `tools/quick_face/mediapipe/LICENSE` 与 `README.md`。
-- **`projects/tianyi_vmd/main/dance.bin`、`extra.bin`、`fingers.bin`、`idle_vrma.bin`、`phrase_table.inc` 及 `stage_corrections.inc` 中的 `pose_bridge`**（Apache-2.0）：由本仓库 `tools/rig2/generate_stage_motion.py` 纯程序化生成的原创四套舞台舞段（`groove`、`sway`、`spark`、`starlight`）、手指弯曲轨、六段待机动作及过渡表，不含第三方 MMD/VMD/VRMA 动作数据。主机预览页 `projects/tianyi_stage/host/studio.html` 使用内置 Web Audio 程序化节拍，不含第三方音频文件。
+- **`projects/tianyi_vmd/main/idle_vrma.bin`**（Apache-2.0）：由本仓库 `tools/rig2/generate_stage_motion.py` 纯程序化生成的六段待机动作（`breathing`、`relax`、`look_around`、`thinking`、`wave`、`shy`）。主机预览页 `projects/tianyi_stage/host/studio.html` 使用内置 Web Audio 程序化节拍，不含第三方音频文件。
+- **`projects/tianyi_vmd/main/dance.bin`、`extra.bin`、`fingers.bin`、`phrase_table.inc` 及 `stage_corrections.inc` 中的 `pose_bridge`**（[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)，允许商业使用与再分发）：
+  - 上游数据来源：[**G1 Moves (`exptech/g1-moves`)**](https://huggingface.co/datasets/exptech/g1-moves)，Copyright Experiential Technologies / Mitch Chaiet，舞蹈表演者 **Jasmine Coro**（MOVIN TRACIN 60 FPS 无标记动捕，锁定 HuggingFace revision `9ed267dcd6d1938e31eb4068dfead483b76f817c`）。
+  - 衍生修改说明：通过本仓库 `tools/rig2/retarget_stage_motion.py` 将以下 4 段原始 51 骨 BVH 重采样至 30 Hz、执行零相位 Savitzky-Golay 平滑并重定向到 19 骨舞台协议及 10 路手指弯曲轨（可运行 `python3 tools/rig2/retarget_stage_motion.py --source-dir <dir> --download` 校验 SHA-256 并逐字节复现）：
+    - Bank 0 (`groove`)：`dance/J_Dance12_LushLife/capture/J_Dance12_LushLife.bvh`（SHA-256 `91204ffe59ebf824c73e925b15ff0c32f8bf40b880d41f4b08f6e2816c748cb3`）
+    - Bank 1 (`sway`)：`dance/J_Dance23_MidnightSun/capture/J_Dance23_MidnightSun.bvh`（SHA-256 `b3683fbe1b12c5b146160dfe06b4d376bcc6bebebe8c322ba110d108be5263ef`）
+    - Bank 2 (`spark`)：`dance/J_Dance5_Hype/capture/J_Dance5_Hype.bvh`（SHA-256 `ec51fc60154e8c011e1da3b3f1327c07419552fd47be5f5419330d0d2fecf76c`）
+    - Bank 3 (`starlight`)：`dance/J_Dance19_LetsGO/capture/J_Dance19_LetsGO.bvh`（SHA-256 `0d5293d9ed2cc567408392321bc26837a3730c2edc78a18fd8d7c03d7ffeb8cc`）
 
 ## 角色美术与 `.ems1` 演示资产（严禁用于商业用途）
 
