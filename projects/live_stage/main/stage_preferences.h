@@ -1,5 +1,5 @@
-#ifndef TIANYI_STAGE_PREFERENCES_H
-#define TIANYI_STAGE_PREFERENCES_H
+#ifndef LIVE_STAGE_PREFERENCES_H
+#define LIVE_STAGE_PREFERENCES_H
 
 #include <stdint.h>
 
@@ -26,4 +26,4 @@ void stage_preferences_load(stage_preferences_t *prefs);
 void stage_preferences_save(const stage_preferences_t *prefs, unsigned changed);
 void stage_preferences_follow_vibe(stage_preferences_t *prefs);
 
-#endif /* TIANYI_STAGE_PREFERENCES_H */
+#endif /* LIVE_STAGE_PREFERENCES_H */

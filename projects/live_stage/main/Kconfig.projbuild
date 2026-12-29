@@ -1,4 +1,4 @@
-menu "Tianyi stage"
+menu "Live Stage"
 config TIANYI_PREVIEW_CLIP
     string "Loop this EMS1 clip for on-device rehearsal"
     default ""

@@ -1,5 +1,5 @@
-#ifndef TIANYI_STAGE_BT_H
-#define TIANYI_STAGE_BT_H
+#ifndef LIVE_STAGE_BT_H
+#define LIVE_STAGE_BT_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -40,4 +40,4 @@ void stage_bt_prev_track(void);
 }
 #endif
 
-#endif /* TIANYI_STAGE_BT_H */
+#endif /* LIVE_STAGE_BT_H */

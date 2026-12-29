@@ -1,5 +1,5 @@
-#ifndef TIANYI_STAGE_ASSETS_H
-#define TIANYI_STAGE_ASSETS_H
+#ifndef LIVE_STAGE_ASSETS_H
+#define LIVE_STAGE_ASSETS_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -42,4 +42,4 @@ static inline void stage_swap_rgb565(uint16_t *dst, const uint16_t *src, size_t 
     }
 }
 
-#endif /* TIANYI_STAGE_ASSETS_H */
+#endif /* LIVE_STAGE_ASSETS_H */

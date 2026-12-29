@@ -1,5 +1,5 @@
-#ifndef TIANYI_STAGE_APP_H
-#define TIANYI_STAGE_APP_H
+#ifndef LIVE_STAGE_APP_H
+#define LIVE_STAGE_APP_H
 
 #include "bsp/esp_mosaico.h"
 #include <driver/i2c_master.h>
@@ -152,4 +152,4 @@ typedef struct {
 bool stage_app_init(stage_app_t *app);
 void stage_app_run(stage_app_t *app);
 
-#endif /* TIANYI_STAGE_APP_H */
+#endif /* LIVE_STAGE_APP_H */

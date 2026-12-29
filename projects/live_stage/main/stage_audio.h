@@ -1,5 +1,5 @@
-#ifndef TIANYI_STAGE_AUDIO_H
-#define TIANYI_STAGE_AUDIO_H
+#ifndef LIVE_STAGE_AUDIO_H
+#define LIVE_STAGE_AUDIO_H
 
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -59,4 +59,4 @@ static inline float stage_audio_confidence(const stage_audio_t *audio) {
     return (float)atomic_load(&audio->confidence_milli) * 0.001f;
 }
 
-#endif /* TIANYI_STAGE_AUDIO_H */
+#endif /* LIVE_STAGE_AUDIO_H */

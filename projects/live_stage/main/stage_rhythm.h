@@ -1,5 +1,5 @@
-#ifndef TIANYI_STAGE_RHYTHM_H
-#define TIANYI_STAGE_RHYTHM_H
+#ifndef LIVE_STAGE_RHYTHM_H
+#define LIVE_STAGE_RHYTHM_H
 
 #include <math.h>
 #include <stdbool.h>
@@ -400,4 +400,4 @@ static inline void stage_rhythm_update(stage_rhythm_t *r, const int16_t *stereo,
     r->thresh_prev = thresh;
 }
 
-#endif /* TIANYI_STAGE_RHYTHM_H */
+#endif /* LIVE_STAGE_RHYTHM_H */
