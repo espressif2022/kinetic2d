@@ -2,7 +2,7 @@
 
 **A C11 character animation engine for embedded displays.** Tune expressions, movement and interaction on a computer, then run the same rendering code on ESP32 to produce RGB565 frames.
 
-[简体中文](README.md) · [Render one frame](#first-frame) · [Hardware](#device) · [CLI](docs/cli.md) · [Asset licenses](#licenses)　[![Host CI](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml/badge.svg)](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml)
+[简体中文](README.md) · [Render one frame](#first-frame) · [Hardware](#device) · [CLI](docs/cli.md) · [Asset licenses](#licenses) · [![Host CI](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml/badge.svg)](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml)
 
 <img src="docs/images/kinetic2d.gif" width="752" alt="Lihe opens her mouth, Mochi waves and turns, and Xingling looks toward a moving blue dot">
 
@@ -58,7 +58,7 @@ Three views of Tidewatch share a 1.6-second wave. The sleeve binding controls th
 
 Xiaoyou and Ningxiaoyou share six dance banks and can switch during playback on ESP32-S31. The stage tracks beat and intensity in a Bluetooth A2DP stream to select the next phrase, while vocals drive lip sync.
 
-<img src="docs/images/live-stage-roles.webp" width="722" alt="RIG2 host render of Xiaoyou leaning into a step and Ningxiaoyou turning with both arms raised">
+<img src="docs/images/live-stage-roles.webp" width="584" alt="RIG2 host render of Xiaoyou leaning into a step and Ningxiaoyou turning with both arms raised">
 
 [Build the stage and explore phrase selection](projects/live_stage/README.md) · [Author a RIG2 model](examples/rig2/README.md) · [Stage artwork credits](THIRD_PARTY_NOTICES.md)
 
@@ -67,7 +67,7 @@ Xiaoyou and Ningxiaoyou share six dance banks and can switch during playback on 
 
 ## Connect a display
 
-Start with the [minimal ESP-IDF example](examples/esp32-minimal/README.md). It prints pixel samples over serial by default. Implement `present_rgb565` to send the frame to your LCD. The engine writes to a framebuffer, and the application supplies the UI and display driver.
+The core C11 engine lives in [`components/emote_motion`](components/emote_motion) and writes directly to a framebuffer while the application supplies the UI and display driver. Start with the [minimal ESP-IDF example](examples/esp32-minimal/README.md), which prints pixel samples over serial by default; implement `present_rgb565` to send frames to your LCD.
 
 | Measurement | Result and conditions |
 | --- | --- |
@@ -75,7 +75,7 @@ Start with the [minimal ESP-IDF example](examples/esp32-minimal/README.md). It p
 | Minimal firmware | 446.1 KiB on ESP32-S3 and 460 KiB on S31, including the 143.6 KiB Lihe model. Build sizes measured without an LCD attached. |
 | Ten-portrait showcase | 18.12 FPS mean render-loop rate across a full rotation on S31 with bilinear filtering disabled. |
 
-Mosaico also supports the [XiaoZhi voice assistant integration](projects/xiaozhi_dafeiyu/README.md). See the [integration notes](docs/integration.md) for display ports and measurement conditions.
+Mosaico also supports the [XiaoZhi voice assistant integration](projects/xiaozhi_dafeiyu/README.md). See the [integration notes](docs/integration.md) for 2.5D parallax wiring and measurement baselines.
 
 <a id="agent"></a>
 <a id="agent-skills"></a>

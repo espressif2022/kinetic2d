@@ -2,7 +2,7 @@
 
 **面向嵌入式屏幕的 C11 角色动画引擎。** 在电脑上调好角色的表情、动作和交互，再用同一套渲染代码在 ESP32 上输出 RGB565 画面。
 
-[English](README.en.md) · [渲染第一帧](#first-frame) · [硬件接入](#device) · [统一 CLI](docs/cli.md) · [素材许可](#licenses)　[![Host CI](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml/badge.svg)](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml)
+[English](README.en.md) · [渲染第一帧](#first-frame) · [硬件接入](#device) · [统一 CLI](docs/cli.md) · [素材许可](#licenses) · [![Host CI](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml/badge.svg)](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml)
 
 <img src="docs/images/kinetic2d.gif" width="752" alt="栗禾随音量开口，Mochi 挥手转身，星绫看向移动的蓝点">
 
@@ -30,7 +30,7 @@ ctest --test-dir build/mini --output-on-failure
 
 <img src="docs/images/minimal.png" width="144" alt="最小示例的预期渲染画面">
 
-测试会比较静音与张嘴两帧，并将张嘴帧写入 `build/mini/portrait.ppm`。开发板使用[同一份播放代码](examples/esp32-minimal/main/portrait.c)。
+测试会使用仓库内置的栗禾胸像比较静音与张嘴两帧，并将张嘴帧写入 `build/mini/portrait.ppm`。开发板使用[同一份播放代码](examples/esp32-minimal/main/portrait.c)。
 
 <a id="quick-face"></a>
 
@@ -58,15 +58,16 @@ ctest --test-dir build/mini --output-on-failure
 
 小悠与柠小柚共用六段编舞，支持在 ESP32-S31 上实时切换。舞台从蓝牙 A2DP 音频中提取节拍和强度，在乐句边界选择下一段动作，并用人声信号驱动口型。
 
-<img src="docs/images/live-stage-roles.webp" width="722" alt="小悠侧倾举手，柠小柚转身舒展双臂，RIG2 主机渲染">
+<img src="docs/images/live-stage-roles.webp" width="584" alt="小悠侧倾举手，柠小柚转身舒展双臂，RIG2 主机渲染">
 
 [构建双角色舞台与选舞规则](projects/live_stage/README.md) · [制作 RIG2 模型](examples/rig2/README.md) · [查看舞台角色来源](THIRD_PARTY_NOTICES.md)
 
 <a id="device"></a>
+<a id="esp32"></a>
 
 ## 接入硬件
 
-[最小 ESP-IDF 示例](examples/esp32-minimal/README.md)适合接自己的 LCD。默认通过串口输出像素采样值，接屏时实现 `present_rgb565`。引擎可以直接写帧缓冲，UI 和显示驱动由应用提供。
+核心 C11 引擎位于 [`components/emote_motion`](components/emote_motion)，可直接写入帧缓冲，UI 和显示驱动由应用提供。[最小 ESP-IDF 示例](examples/esp32-minimal/README.md)适合接自己的 LCD，默认通过串口输出像素采样值，接屏时实现 `present_rgb565`。
 
 | 已测项目 | 结果与条件 |
 | --- | --- |
@@ -74,9 +75,10 @@ ctest --test-dir build/mini --output-on-failure
 | 最小固件 | ESP32-S3 为 446.1 KiB，S31 为 460 KiB，均含 143.6 KiB 栗禾模型，编译测量时未接 LCD |
 | 十人胸像轮播 | S31 上关闭双线性过滤，轮播一轮的渲染循环均值为 18.12 FPS |
 
-Mosaico 应用另有[小智语音角色集成](projects/xiaozhi_dafeiyu/README.md)。显示移植与性能测量条件见[集成说明](docs/integration.md)。
+Mosaico 应用另有[小智语音角色集成](projects/xiaozhi_dafeiyu/README.md)。2.5D 视差接入与详细实测基线见[集成说明](docs/integration.md)。
 
 <a id="agent"></a>
+<a id="agent-skills"></a>
 
 ## 开发工具与许可
 
