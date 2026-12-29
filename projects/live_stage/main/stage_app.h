@@ -16,6 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "../../common/lcd_frame_present.h"
 #include "stage_audio.h"
 #include "stage_fx.h"
 #include "stage_preferences.h"
@@ -46,8 +47,7 @@ typedef struct {
     uint32_t *ui_fb;
     size_t fb_bytes;
     int draw_idx;
-    uint32_t submitted_frames;
-    uint32_t quiesced_frames;
+    lcd_frame_present_t display_frames;
 
     int16_t ui_row_x0[STAGE_DISPLAY_HEIGHT];
     int16_t ui_row_x1[STAGE_DISPLAY_HEIGHT];
@@ -132,6 +132,7 @@ typedef struct {
     uint16_t *iris_snapshot_fb;
     size_t iris_snapshot_bytes;
     uint16_t iris_snapshot_width;
+    _Atomic unsigned iris_lock_timeouts;
     _Atomic int iris_ready_idx;
     _Atomic bool iris_screen_active;
     _Atomic uint16_t iris_input_width;
@@ -145,7 +146,7 @@ typedef struct {
     int16_t remote_touch_y;
 
     float fps;
-    uint32_t fps_frame_count;
+    uint32_t previous_completed;
     int64_t fps_window_start_us;
 } stage_app_t;
 

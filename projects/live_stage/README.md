@@ -19,7 +19,7 @@ ESP32-S31 Mosaico 的 2.5D 音乐舞蹈舞台工程。内置经典蓝牙 A2DP �
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
 cmake -S projects/live_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
-cmake --build build/stage-check --target stage_vmd_test stage_concert -j
+cmake --build build/stage-check --target stage_vmd_test stage_concert lcd_frame_test showcase_playback_test -j
 ctest --test-dir build/stage-check --output-on-failure
 python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json build/stage-check/xiaoyou.rig2
 python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json build/stage-check/ning.rig2

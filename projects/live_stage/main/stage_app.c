@@ -165,7 +165,10 @@ static esp_err_t iris_screen_read(uint32_t offset, uint8_t *out, size_t capacity
         return ESP_ERR_INVALID_ARG;
     }
     if (offset == 0) {
-        if (xSemaphoreTake(self->fb_mutex, pdMS_TO_TICKS(250)) != pdTRUE) return ESP_ERR_TIMEOUT;
+        if (xSemaphoreTake(self->fb_mutex, pdMS_TO_TICKS(250)) != pdTRUE) {
+            atomic_fetch_add(&self->iris_lock_timeouts, 1);
+            return ESP_ERR_TIMEOUT;
+        }
         const int ready = atomic_load(&self->iris_ready_idx);
         if (ready < 0) {
             xSemaphoreGive(self->fb_mutex);
@@ -1289,6 +1292,7 @@ bool stage_app_init(stage_app_t *app) {
     app->remote_touch_lock = (portMUX_TYPE)portMUX_INITIALIZER_UNLOCKED;
     atomic_init(&app->battery_sample, -1);
     app->battery_level = -1;
+    atomic_init(&app->iris_lock_timeouts, 0);
     atomic_init(&app->iris_ready_idx, -1);
     atomic_init(&app->iris_screen_active, false);
     atomic_init(&app->iris_input_width, (uint16_t)kWidth);
@@ -1330,6 +1334,7 @@ void stage_app_run(stage_app_t *app) {
     app->fps_window_start_us = prev_us;
     app->last_touch_us = prev_us;
     int64_t perf_log_us = prev_us;
+    uint32_t log_done = app->display_frames.completed;
     int64_t last_sound_us = 0;
 
     for (;;) {
@@ -1347,7 +1352,9 @@ void stage_app_run(stage_app_t *app) {
         update_hud_text(app, false);
         update_controls(app, now_us);
 
+        bool ready = false;
         if (xSemaphoreTake(app->fb_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+            const int64_t render_start = esp_timer_get_time();
             app->render_fb = app->pingpong_fb[app->draw_idx];
 
             if (app->fx.spotlight_s > 0.0f) {
@@ -1422,53 +1429,72 @@ void stage_app_run(stage_app_t *app) {
 
             const bool pat_now = app->pat_trigger;
             app->pat_trigger = false;
-            app->fx.actor_x = stage_vmd_step(running, period_blocks, beat_target, energy,
-                                             vocal, vocal_round, vocal_wide,
-                                             app->display_yaw, pat_now, dt_s, app->render_fb);
-
-            if (app->pat_active) {
-                stage_fx_draw_pat_sparkles(app->render_fb, (int)STAGE_CENTER_X, 166, app->pat_time_s);
+            const float actor_x = stage_vmd_step(running, period_blocks, beat_target, energy,
+                                                 vocal, vocal_round, vocal_wide,
+                                                 app->display_yaw, pat_now, dt_s, app->render_fb);
+            if (isfinite(actor_x)) {
+                app->fx.actor_x = actor_x;
+                if (app->pat_active) {
+                    stage_fx_draw_pat_sparkles(app->render_fb, (int)STAGE_CENTER_X, 166, app->pat_time_s);
+                }
+                stage_fx_draw_foreground(app->render_fb, clock_s, actor_x, STAGE_CENTER_Y, &app->fx);
+                composite_ui_to_render_fb(app);
+                app->display_frames.render_us += esp_timer_get_time() - render_start;
+                ++app->display_frames.rendered;
+                stage_swap_rgb565(app->render_fb, app->render_fb, (size_t)kWidth * kHeight);
+                ready = esp_cache_msync(app->render_fb, app->fb_bytes,
+                                        ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED) == ESP_OK;
+                if (!ready) ++app->display_frames.sync_errors;
+            } else {
+                app->display_frames.render_us += esp_timer_get_time() - render_start;
+                ++app->display_frames.render_errors;
             }
-            stage_fx_draw_foreground(app->render_fb, clock_s, app->fx.actor_x, STAGE_CENTER_Y, &app->fx);
-            composite_ui_to_render_fb(app);
-
-            stage_swap_rgb565(app->render_fb, app->render_fb, (size_t)kWidth * kHeight);
-            esp_cache_msync(app->render_fb, app->fb_bytes,
-                            ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
             xSemaphoreGive(app->fb_mutex);
+        } else {
+            ++app->display_frames.lock_timeouts;
         }
 
-        while (app->quiesced_frames < app->submitted_frames) {
-            if (xSemaphoreTake(app->dma_done_sem, pdMS_TO_TICKS(500)) != pdTRUE) {
-                ESP_LOGW(kTag, "DMA quiesce timeout");
-                break;
-            }
-            ++app->quiesced_frames;
+        bool idle = true;
+        if (app->display_frames.in_flight) {
+            const int64_t wait_start = esp_timer_get_time();
+            idle = lcd_frame_wait(&app->display_frames, app->dma_done_sem, pdMS_TO_TICKS(500));
+            app->display_frames.dma_wait_us += esp_timer_get_time() - wait_start;
         }
-
-        if (app->quiesced_frames == app->submitted_frames) apply_display_preferences(app, now_us);
-        if (app->screen_off || esp_lcd_panel_draw_bitmap(app->panel, 0, 0, kWidth, kHeight,
-                                                         app->pingpong_fb[app->draw_idx]) == ESP_OK) {
-            if (!app->screen_off) ++app->submitted_frames;
+        if (idle) apply_display_preferences(app, now_us);
+        const bool submitted = lcd_frame_submit(&app->display_frames, app->panel,
+                                                app->pingpong_fb[app->draw_idx], kWidth, kHeight,
+                                                ready, !app->screen_off);
+        // With the panel off, Iris can still read successfully rendered frames.
+        if (submitted || (ready && idle && app->screen_off && atomic_load(&app->iris_screen_active))) {
             atomic_store(&app->iris_ready_idx, app->draw_idx);
             app->draw_idx ^= 1;
         }
 
-        ++app->fps_frame_count;
-        const int64_t win_us = now_us - app->fps_window_start_us;
+        const int64_t sample_us = esp_timer_get_time();
+        const int64_t win_us = sample_us - app->fps_window_start_us;
         if (win_us >= 500000) {
-            app->fps = (float)app->fps_frame_count * 1e6f / (float)win_us;
-            app->fps_frame_count = 0;
-            app->fps_window_start_us = now_us;
-            if (now_us - perf_log_us >= 5000000) {
-                ESP_LOGI(kTag, "LiveStage %.1f FPS iris=%d bt=%d", app->fps,
-                         (int)atomic_load(&app->iris_screen_active),
-                         (int)app->bt_was_connected);
+            app->fps = (float)(app->display_frames.completed - app->previous_completed) * 1e6f / (float)win_us;
+            app->previous_completed = app->display_frames.completed;
+            app->fps_window_start_us = sample_us;
+            if (sample_us - perf_log_us >= 5000000) {
+                const lcd_frame_present_t *stats = &app->display_frames;
+                const float interval_fps = (stats->completed - log_done) * 1e6f / (sample_us - perf_log_us);
+                log_done = stats->completed;
+                ESP_LOGI(kTag, "LiveStage LCD DMA %.1f FPS iris=%d bt=%d rendered=%u submitted=%u "
+                         "done=%u skipped=%u lock_timeout=%u draw_err=%u sync_err=%u "
+                         "dma_timeout=%u submit_err=%u bytes=%llu render_us=%llu dma_wait_us=%llu screen_off_frames=%u iris_timeout=%u",
+                         interval_fps, (int)atomic_load(&app->iris_screen_active), (int)app->bt_was_connected,
+                         (unsigned)stats->rendered, (unsigned)stats->submitted, (unsigned)stats->completed,
+                         (unsigned)stats->skipped, (unsigned)stats->lock_timeouts, (unsigned)stats->render_errors,
+                         (unsigned)stats->sync_errors, (unsigned)stats->dma_timeouts, (unsigned)stats->submit_errors,
+                         (unsigned long long)stats->submitted_bytes, (unsigned long long)stats->render_us,
+                         (unsigned long long)stats->dma_wait_us, (unsigned)stats->screen_off_frames,
+                         atomic_load(&app->iris_lock_timeouts));
                 ESP_LOGI(kTag, "free bytes internal=%u psram=%u min_psram=%u",
                          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                          (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
                          (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM));
-                perf_log_us = now_us;
+                perf_log_us = sample_us;
             }
         }
 

@@ -93,8 +93,9 @@ jobs:
           python3 -m pip install --quiet -r tools/rig2/requirements.txt
           python3 -m unittest discover -s tests -p 'test_release.py' -v
           python3 -m unittest discover -s tests -p 'test_rig2_manifest.py' -v
+          python3 -m unittest discover -s tests -p 'test_showcase_recovery_report.py' -v
           cmake -S projects/live_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
-          cmake --build build/stage-check --target stage_vmd_test stage_concert -j"$(nproc)"
+          cmake --build build/stage-check --target stage_vmd_test stage_concert lcd_frame_test showcase_playback_test -j"$(nproc)"
           ctest --test-dir build/stage-check --output-on-failure
           python3 tools/rig2/registered_art.py \
             examples/rig2/xiaoyou/manifest.json build/stage-check/xiaoyou.rig2
