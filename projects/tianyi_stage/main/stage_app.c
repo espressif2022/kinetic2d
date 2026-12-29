@@ -1234,10 +1234,9 @@ static bool load_stage_assets(stage_app_t *self) {
     else if (self->prefs.value[STAGE_PREF_THEME])
         stage_fx_theme(self->graded_bg, self->stage_bg, self->prefs.value[STAGE_PREF_THEME]);
 
-    const asset_span_t native = find_asset(self->assets, "tianyi_live.ems1");
     const asset_span_t primary = find_asset(self->assets, "stage_primary.rig2");
     const asset_span_t alternate = find_asset(self->assets, "stage_role.rig2");
-    const asset_span_t scene = primary.data ? primary : (native.data ? native : alternate);
+    const asset_span_t scene = primary.data ? primary : alternate;
     const asset_span_t dance = find_asset(self->assets, "dance.bin");
     const asset_span_t extra = find_asset(self->assets, "extra.bin");
     const asset_span_t fingers = find_asset(self->assets, "fingers.bin");
@@ -1259,7 +1258,7 @@ static bool load_stage_assets(stage_app_t *self) {
         ESP_LOGE(kTag, "Failed to initialize Tianyi VMD renderer");
         return false;
     }
-    if ((primary.data || native.data) && alternate.data) {
+    if (primary.data && alternate.data) {
         self->dual_role = demo_attach_role(alternate.data, alternate.size);
         if (!self->dual_role) ESP_LOGE(kTag, "Alternate load failed; staying on primary");
         else ESP_LOGI(kTag, "Dual stage ready %.4s + RIG2 (%u bytes)",

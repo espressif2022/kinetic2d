@@ -2,15 +2,16 @@
 
 旧清单可省略 `schema`，显式版本使用 `rig2.registered_art/1`。顶层未知字段、错误类型及无效方向引用会在读取纹理前报错。`head_density` 和 `body_density` 只能填整数 1 或 2。导出旧 RIG1 时注意检查功能丢失警告。
 
-从仓库根目录执行。需要 CMake、C/C++ 编译器、zlib 和 Python 3。以下命令编译柠小柚的分层图集，并用主机播放器检查与原生小悠的角色切换、口型和眨眼。
+从仓库根目录执行。需要 CMake、C/C++ 编译器、zlib 和 Python 3。以下命令编译小悠和柠小柚的分层图集，并用主机播放器检查双 RIG2 角色切换、口型和眨眼。
 
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
 B="$PWD/build/stage-check"
 cmake -S projects/tianyi_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$B" --target stage_vmd_test -j
+python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json "$B/xiaoyou.rig2"
 python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json "$B/ning.rig2"
-"$B/stage_vmd_test" projects/tianyi_stage/wardrobe/tianyi_live.ems1 \
+"$B/stage_vmd_test" "$B/xiaoyou.rig2" \
   projects/tianyi_vmd/main "$B/ning.rig2" --expect-mouth --expect-blink
 ```
 

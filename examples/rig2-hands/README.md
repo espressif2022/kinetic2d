@@ -1,19 +1,20 @@
-# EMS1 和 RIG2 共用手型
+# 舞台共享手型（HND1）
 
 `hands.png` 是本地生成的透明图集，包含张手、半握、握拳、指向和 V 字。每个姿态的标注按裁切框、腕心、食指根、拇指根的顺序排列，单位为原始图集像素。以拇指在画面左侧、指尖向上为参考方向。出包工具把这五个姿态统一到张手高度 32 纹素的相同比例。
 
 ## 本机验证
 
-在仓库根目录执行。需要 CMake、C/C++ 编译器、zlib 和 Python 3。以下命令将手型编译为 HND1，加载原生小悠和 RIG2 柠小柚，并用同一套手型测试角色切换。
+在仓库根目录执行。需要 CMake、C/C++ 编译器、zlib 和 Python 3。以下命令将手型编译为 HND1，加载小悠与柠小柚两套 RIG2 角色，并用同一套手型测试角色切换。
 
 ```sh
 python3 -m pip install -r tools/rig2/requirements.txt
 B="$PWD/build/stage-check"
 cmake -S projects/tianyi_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$B" --target stage_vmd_test -j
+python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json "$B/xiaoyou.rig2"
 python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json "$B/ning.rig2"
 python3 tools/rig2/hand_atlas.py examples/rig2-hands/hand.json "$B/hands.bin"
-"$B/stage_vmd_test" projects/tianyi_stage/wardrobe/tianyi_live.ems1 \
+"$B/stage_vmd_test" "$B/xiaoyou.rig2" \
   projects/tianyi_vmd/main "$B/ning.rig2" --expect-mouth --expect-blink \
   --hand-atlas "$B/hands.bin"
 ```

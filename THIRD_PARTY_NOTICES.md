@@ -8,7 +8,7 @@
 - **`projects/xiaozhi_dafeiyu/`**（MIT）：基于 [`78/xiaozhi-esp32`](https://github.com/78/xiaozhi-esp32)，通过 `third_party/xiaozhi-esp32` 子模块引入，保留原 `LICENSE`。
 - **`projects/xiaozhi_dafeiyu/overlay/components/esp_display_present/`**（Apache-2.0）：来自 `espressif/esp-iot-solution`。
 - **`tools/quick_face/mediapipe/`**（Apache-2.0）：可选通过 `tools/quick_face/fetch_mediapipe.py` 按需下载的 Google MediaPipe Face Landmarker（`@mediapipe/tasks-vision@0.10.21` WASM 运行时与 `face_landmarker.task` float16 模型，Copyright The MediaPipe Authors），详见 `tools/quick_face/mediapipe/LICENSE` 与 `README.md`。
-- **`projects/tianyi_vmd/main/idle_vrma.bin`**（Apache-2.0）：由本仓库 `tools/rig2/generate_stage_motion.py` 纯程序化生成的六段待机动作（`breathing`、`relax`、`look_around`、`thinking`、`wave`、`shy`）。主机预览页 `projects/tianyi_stage/host/studio.html` 使用内置 Web Audio 程序化节拍，不含第三方音频文件。
+- **`projects/tianyi_vmd/main/idle_vrma.bin`**（Apache-2.0）：由本仓库 `tools/rig2/generate_stage_motion.py` 纯程序化生成的六段待机动作（`breathing`、`relax`、`look_around`、`thinking`、`wave`、`shy`）。
 - **`projects/tianyi_vmd/main/dance.bin`、`extra.bin`、`fingers.bin`、`phrase_table.inc` 及 `stage_corrections.inc` 中的 `pose_bridge`**（[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)，允许商业使用与再分发）：
   - 上游数据来源：[**G1 Moves (`exptech/g1-moves`)**](https://huggingface.co/datasets/exptech/g1-moves)，Copyright Experiential Technologies / Mitch Chaiet，舞蹈表演者 **Jasmine Coro**（MOVIN TRACIN 60 FPS 无标记动捕，锁定 HuggingFace revision `9ed267dcd6d1938e31eb4068dfead483b76f817c`）。
   - 衍生修改说明：通过本仓库 `tools/rig2/retarget_stage_motion.py` 将以下 4 段原始 51 骨 BVH 重采样至 30 Hz、执行零相位 Savitzky-Golay 平滑并重定向到 19 骨舞台协议及 10 路手指弯曲轨（可运行 `python3 tools/rig2/retarget_stage_motion.py --source-dir <dir> --download` 校验 SHA-256 并逐字节复现）：
@@ -31,13 +31,11 @@
 
 以下蓝牙双歌姬舞台演示角色素材与预览动图**不适用**代码部分的 Apache-2.0 协议，仅随工程用于非商业性技术演示，严禁商业使用或再分发：
 
-- **小悠 / 原生 EMS1 与标准 RIG2 舞台演示角色（`examples/rig2/xiaoyou/`、`examples/rig2/standard-pair.png`、`projects/tianyi_stage/wardrobe/tianyi_live.ems1`、`live_stage.bg`、`docs/images/stage-tianyi.gif`）**
-  - 舞台演示角色素材（默认打包文件名为 `tianyi_live.ems1`），仅作非商业性技术演示。
+- **小悠 / 标准 RIG2 舞台演示角色（`examples/rig2/xiaoyou/`、`examples/rig2/standard-pair.png`、`projects/tianyi_stage/wardrobe/live_stage.bg`、`docs/images/stage-tianyi.gif`）**
+  - 舞台演示角色与背景素材，仅作非商业性技术演示。
 - **柠小柚 / RIG2 演示角色与共享手型（`examples/rig2/ningxiaoyou/`、`examples/rig2-hands/hands.png`、`docs/images/stage-ningxiaoyou.gif`、`docs/images/ningxiaoyou-concert.png`）**
   - 按参考图生成并手工分层标注的 RIG2 / HND1 验证素材，含头部、服饰、表情、薄翼、手型与背景图集（`costume.png`、`wing.png`、`palms.png`、`vocal.png`、`reverse.png`、`rest.png`、`delight.png`、`garden.png` 等），仅作非商业性技术演示。
   - 配套动作、表情轨和镜头由 `concert.py` 程序化编排，演示不含音乐。
-- **主机背景图（`projects/tianyi_stage/host/art/coast.png`、`rooftop.png`）**
-  - 仅用于主机端互动舞台预览，不授予商业再分发权限。
 
 ## 原创示例资产
 

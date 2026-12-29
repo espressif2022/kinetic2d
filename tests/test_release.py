@@ -32,18 +32,20 @@ class Release(unittest.TestCase):
         self.assertIn('failure detail', str(error.exception))
         self.assertIn('trace', str(error.exception))
 
-    def test_native_flags_and_mixed_cache(self):
+    def test_rig2_flags_and_dual_role_cache(self):
         import k2d_stage as rig
         from tools.rig2.registered_art import compile_sheet
         model = compile_sheet(ROOT / 'examples/rig2/ningxiaoyou/concert.json')
+        primary = compile_sheet(ROOT / 'examples/rig2/xiaoyou/manifest.json')
         files = {name: (ROOT / 'projects/tianyi_vmd/main' / name).read_bytes() for name in rig.BANKS}
         files['stage_role.rig2'] = model
         single, _ = stage.validate_stage(files)
         self.assertGreater(single['stage_role.rig2'], 0)
-        files['tianyi_live.ems1'] = (ROOT / 'projects/tianyi_stage/wardrobe/tianyi_live.ems1').read_bytes()
-        mixed, _ = stage.validate_stage(files)
+        files['stage_primary.rig2'] = primary
+        dual, _ = stage.validate_stage(files)
         result = dict(checks=[], budget={})
-        rig.record_budget(files, result, mixed)
+        rig.record_budget(files, result, dual)
+        self.assertGreater(result['budget']['roles']['stage_primary.rig2']['face_cache_bytes'], 0)
         self.assertEqual(result['budget']['roles']['stage_role.rig2']['face_cache_bytes'],
                          single['stage_role.rig2'])
         raw = bytearray(zlib.decompress(model[8:]))
@@ -192,7 +194,8 @@ class Release(unittest.TestCase):
         struct.pack_into('<H', raw, 86, 1)
         struct.pack_into('<HH', raw, 92, 1, 1)
         rig.write_bytes(b'RIG2' + struct.pack('<I', len(raw)) + zlib.compress(raw))
-        args = ['pack', '--output', str(out), '--role-rig', str(rig), '--with-native']
+        args = ['pack', '--output', str(out), '--primary-rig',
+                str(ROOT / 'examples/rig2/xiaoyou/manifest.json'), '--role-rig', str(rig)]
         with patch.object(stage, 'load_full_ui_font', return_value=b'font'), patch.object(sys, 'argv', args):
             with self.assertRaisesRegex(ValueError, 'Native stage loader'):
                 stage.main()
@@ -219,7 +222,8 @@ class Release(unittest.TestCase):
         out.write_bytes(b'prior')
         hands = self.root / 'hands.bin'
         hands.write_bytes(b'HND1' + bytes(100))
-        for opts in (['--with-native'], ['--primary-rig', str(hands)], []):
+        for opts in (['--primary-rig', str(hands)],
+                     ['--primary-rig', str(ROOT / 'examples/rig2/xiaoyou/manifest.json')], []):
             with patch.object(sys, 'argv', ['pack', '--output', str(out), '--role-rig', str(hands), *opts]):
                 with self.assertRaisesRegex(ValueError, 'RIG2'):
                     stage.main()

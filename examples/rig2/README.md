@@ -54,7 +54,7 @@ idf.py --preview -C projects/tianyi_stage -B "$B/device" \
 python3 -m pip install -r tools/rig2/requirements.txt
 B="$PWD/build/stage-pair"
 cmake -S projects/tianyi_stage/host -B "$B" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$B" --target stage_vmd_test stage_inject -j
+cmake --build "$B" --target stage_vmd_test stage_concert -j
 ctest --test-dir "$B" --output-on-failure
 python3 tools/rig2/registered_art.py examples/rig2/xiaoyou/manifest.json "$B/xiaoyou.rig2"
 python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json "$B/concert.rig2"
@@ -62,7 +62,7 @@ python3 tools/rig2/hand_atlas.py examples/rig2/ningxiaoyou/palms.json "$B/palms.
 "$B/stage_vmd_test" "$B/xiaoyou.rig2" projects/tianyi_vmd/main "$B/concert.rig2" --expect-mouth --expect-blink --hand-atlas "$B/palms.bin"
 ```
 
-加载 ESP-IDF 6.2，设置 MOSAICO_VIBE_ROOT，保持上面的 B 变量不变。以下命令仅构建固件。
+加载 ESP-IDF 6.2，设置 MOSAICO_VIBE_ROOT，保持上面的 B 变量不变。以下命令仅构建固件（未指定 `TIANYI_PRIMARY_ROLE` 时默认编译打包小悠 `examples/rig2/xiaoyou/manifest.json`）：
 
 ```sh
 idf.py --preview -C projects/tianyi_stage -B "$B/device" \
@@ -71,45 +71,8 @@ idf.py --preview -C projects/tianyi_stage -B "$B/device" \
   -DTIANYI_HAND_ATLAS="$B/palms.bin" build
 ```
 
-打包器的对应参数是 `--primary-rig`、`--role-rig` 与 `--hand-atlas`。主副模型都要使用预烘焙的 RIG2。两个模型在切换时复用已解压的贴图和各自的表情缓冲。更换模型后要重新生成并更新资源分区。
+打包器的对应参数是 `--primary-rig`、`--role-rig` 与 `--hand-atlas`。主副模型统一使用预烘焙的 **RIG2**。两个模型在切换时复用已解压的贴图和各自的表情缓冲。更换模型后要重新生成并更新资源分区。
 
-小悠当前的侧背发束有部分来自合成层拆分，斜角仍可能有细微接缝。只有标注了局部五官的朝向才驱动对应区域。旧版 EMS1 的五元音贴片、独立麦克风及其动作校正逻辑保留在原生路径。可编辑源以本目录图集和清单为准，不需要从 EMS1 重新提取素材。
+恢复默认单角色构建（仅小悠 RIG2）时清空 CMake 缓存项即可：`-DTIANYI_PRIMARY_ROLE= -DTIANYI_SECOND_ROLE= -DTIANYI_HAND_ATLAS= -DTIANYI_STAGE_BACKGROUND=`。固定姿势测试先确认两次静音渲染完整画面一致，再切换开口或闭眼信号；测试通过不代表完成了硬件帧率、蓝牙和多角度美术验收。
 
-## 兼容模式 · 原生 EMS1 和 RIG2 柠小柚
-
-在仓库根目录执行，使用统一播放器读取规范化 RIG2：
-
-```sh
-python3 -m pip install -r tools/rig2/requirements.txt
-cmake -S projects/tianyi_stage/host -B build/stage-check -DCMAKE_BUILD_TYPE=Release
-cmake --build build/stage-check --target stage_vmd_test stage_inject -j
-ctest --test-dir build/stage-check --output-on-failure
-python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json build/stage-check/ningxiaoyou.rig2
-build/stage-check/stage_vmd_test projects/tianyi_stage/wardrobe/tianyi_live.ems1 projects/tianyi_vmd/main build/stage-check/ningxiaoyou.rig2 --expect-mouth --expect-blink
-```
-
-固定姿势测试先确认两次静音渲染完整画面一致，再切换开口信号。只有要求口型的样例传 `--expect-mouth --expect-blink`。测试通过不代表完成了硬件帧率、蓝牙和多角度美术验收。
-
-## 与原生 EMS1（小悠）的对齐情况
-
-默认舞台加载原生 16 视角示例角色「小悠」的 `tianyi_live.ems1`。在已配置 Mosaico BSP 和 ESP-IDF 的环境中，从仓库根目录执行以下命令可以同时打包柠小柚和[共享手型](../rig2-hands/README.md)。启动后在左上角音乐菜单中切换角色。
-
-```sh
-mkdir -p build/stage-roles
-python3 tools/rig2/registered_art.py examples/rig2/ningxiaoyou/concert.json build/stage-roles/ning.rig2
-python3 tools/rig2/hand_atlas.py examples/rig2-hands/hand.json build/stage-roles/hands.bin
-idf.py --preview -C projects/tianyi_stage -DTIANYI_SECOND_ROLE="$PWD/build/stage-roles/ning.rig2" -DTIANYI_HAND_ATLAS="$PWD/build/stage-roles/hands.bin" build
-```
-
-以上选项都会写入 CMake 缓存。恢复默认构建时传入 `-DTIANYI_PRIMARY_ROLE= -DTIANYI_SECOND_ROLE= -DTIANYI_HAND_ATLAS= -DTIANYI_STAGE_BACKGROUND=`。直接使用打包脚本时，`--role-rig` 单独使用会替换小悠，加上 `--with-native` 可保留双角色。
-
-| 能力 | 小悠原生 EMS1 | 规范化 RIG2 |
-| --- | --- | --- |
-| 播放 | 共享四套舞蹈、待机、触摸、实时人声输入 | 相同 |
-| 表情 | 正脸贴片和五元音，保留原生视线、眨眼和触摸 | 按视角驱动。柠小柚的闭眼和微笑使用独立原画，侧面闭嘴会同步改变嘴唇轮廓 |
-| 离线歌唱轨 | `update_face` 未消费 SNG1 | 有五官绑定的角色由 `step_mimic` 消费，Host 可选。设备没有自动选歌或匹配控制轨 |
-| 肢体 | 原生四向肢体路径及手指动作 | 离线合成上下肢条带，可选折肘和透视保护；可选共享五姿态手型图集 |
-| 转头与发束 | 原生头部切片、双马尾物理和舞台修正表 | 视角标称值、相邻图对齐表和可选独立发束 |
-| 编辑 | 保留原生工程和 EMS1 构建 | 数据驱动清单（如 `concert.json` / `manifest.json`）离线编译为 `.rig2`，不直接转换 EMS1 |
-
-后续新增角色统一走 `RIG2` 链路；原生 EMS1 路径仅用于保持既有舞台画质兼容。
+小悠当前的侧背发束有部分来自合成层拆分，斜角仍可能有细微接缝。只有标注了局部五官的朝向才驱动对应区域。可编辑源以本目录图集和清单为准，所有舞台角色统一走 `RIG2` 链路。
