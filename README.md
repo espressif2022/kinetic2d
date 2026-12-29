@@ -1,8 +1,10 @@
 # Kinetic2D
 
+[![Host CI](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml/badge.svg)](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml)
+
 **面向嵌入式屏幕的 C11 角色动画引擎。** 在电脑上调好角色的表情、动作和交互，再用同一套渲染代码在 ESP32 上输出 RGB565 画面。
 
-[English](README.en.md) · [渲染第一帧](#first-frame) · [硬件接入](#device) · [统一 CLI](docs/cli.md) · [素材许可](#licenses) · [![Host CI](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml/badge.svg)](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml)
+[English](README.en.md) · [渲染第一帧](#first-frame) · [硬件接入](#device) · [统一 CLI](docs/cli.md) · [素材许可](#licenses)
 
 <img src="docs/images/kinetic2d.gif" width="752" alt="栗禾随音量开口，Mochi 挥手转身，星绫看向移动的蓝点">
 
@@ -12,13 +14,15 @@
 
 | 我有 | 我想做 | 从这里开始 |
 | --- | --- | --- |
-| 一张正面头像或胸像 | 让角色眨眼、说话、跟随指针 | [Quick Face · 栗禾](#quick-face) |
-| 分层 SVG、多视角画稿 | 编排全身动作，控制转身、步态与遮挡 | [Motion Rig · 三视角挥手](#motion-rig) |
-| 多视角 PNG 图集和模型清单，或现成的 RIG2 | 让角色在舞台上跟随蓝牙音乐跳舞 | [Live Stage · 双角色舞台](#stage) |
+| 正面头像或胸像 | 让角色眨眼、说话、跟随指针 | [Quick Face · 栗禾](#quick-face) |
+| 分层 SVG、多视角画稿 | 编排全身动作，控制转身、步态与遮挡 | [Motion Rig · 三视角](#motion-rig) |
+| 多视角 PNG 图集与清单，或现成 RIG2 | 让角色在舞台上跟随蓝牙音乐跳舞 | [Live Stage · 双角色](#stage) |
 
 <a id="first-frame"></a>
 
 ## 在电脑上渲染第一帧
+
+<img src="docs/images/minimal.png" width="136" align="right" alt="最小示例的预期渲染画面">
 
 准备 CMake 和 C11 编译器，在仓库根目录运行：
 
@@ -28,9 +32,9 @@ cmake --build build/mini -j
 ctest --test-dir build/mini --output-on-failure
 ```
 
-<img src="docs/images/minimal.png" width="144" alt="最小示例的预期渲染画面">
-
 测试会使用仓库内置的栗禾胸像比较静音与张嘴两帧，并将张嘴帧写入 `build/mini/portrait.ppm`。开发板使用[同一份播放代码](examples/esp32-minimal/main/portrait.c)。
+
+<br clear="right">
 
 <a id="quick-face"></a>
 
@@ -58,7 +62,7 @@ ctest --test-dir build/mini --output-on-failure
 
 小悠与柠小柚共用六段编舞，支持在 ESP32-S31 上实时切换。舞台从蓝牙 A2DP 音频中提取节拍和强度，在乐句边界选择下一段动作，并用人声信号驱动口型。
 
-<img src="docs/images/live-stage-roles.webp" width="584" alt="小悠侧倾举手，柠小柚转身舒展双臂，RIG2 主机渲染">
+<img src="docs/images/live-stage-roles.webp" width="500" alt="小悠侧倾举手，柠小柚转身舒展双臂，RIG2 主机渲染">
 
 [构建双角色舞台与选舞规则](projects/live_stage/README.md) · [制作 RIG2 模型](examples/rig2/README.md) · [查看舞台角色来源](THIRD_PARTY_NOTICES.md)
 

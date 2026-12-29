@@ -1,8 +1,10 @@
 # Kinetic2D
 
+[![Host CI](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml/badge.svg)](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml)
+
 **A C11 character animation engine for embedded displays.** Tune expressions, movement and interaction on a computer, then run the same rendering code on ESP32 to produce RGB565 frames.
 
-[简体中文](README.md) · [Render one frame](#first-frame) · [Hardware](#device) · [CLI](docs/cli.md) · [Asset licenses](#licenses) · [![Host CI](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml/badge.svg)](https://github.com/espressif2022/kinetic2d/actions/workflows/host-ci.yml)
+[简体中文](README.md) · [Render one frame](#first-frame) · [Hardware](#device) · [CLI](docs/cli.md) · [Asset licenses](#licenses)
 
 <img src="docs/images/kinetic2d.gif" width="752" alt="Lihe opens her mouth, Mochi waves and turns, and Xingling looks toward a moving blue dot">
 
@@ -12,13 +14,15 @@ Rendered by the native C player with simulated audio levels and pointer input.
 
 | What you have | What you want to do | Start here |
 | --- | --- | --- |
-| One front-facing portrait | Make a character blink, speak and follow a pointer | [Quick Face with Lihe](#quick-face) |
-| Layered SVGs and artwork for several views | Animate the whole body, turn, walk and control occlusion | [Motion Rig with a three-view wave](#motion-rig) |
-| Multi-view PNG atlases and a model manifest, or a compiled RIG2 | Make a character dance to Bluetooth audio | [Live Stage with two performers](#stage) |
+| One front-facing portrait | Make a character blink, speak and follow a pointer | [Quick Face · Lihe](#quick-face) |
+| Layered SVGs and multi-view art | Animate the whole body, turn, walk and control occlusion | [Motion Rig · 3-view wave](#motion-rig) |
+| Multi-view PNG atlases & manifest, or a RIG2 | Make characters dance to Bluetooth audio | [Live Stage · Dual-role](#stage) |
 
 <a id="first-frame"></a>
 
 ## Render one frame on your computer
+
+<img src="docs/images/minimal.png" width="136" align="right" alt="Expected output of the minimal portrait example">
 
 With CMake and a C11 compiler installed, run these commands from the repository root:
 
@@ -28,9 +32,9 @@ cmake --build build/mini -j
 ctest --test-dir build/mini --output-on-failure
 ```
 
-<img src="docs/images/minimal.png" width="144" alt="Expected output of the minimal portrait example">
-
 The test renders the bundled Lihe portrait at two speech levels, checks that the pixels change and writes the open-mouth frame to `build/mini/portrait.ppm`. The device uses the [same playback code](examples/esp32-minimal/main/portrait.c).
+
+<br clear="right">
 
 <a id="quick-face"></a>
 
@@ -58,7 +62,7 @@ Three views of Tidewatch share a 1.6-second wave. The sleeve binding controls th
 
 Xiaoyou and Ningxiaoyou share six dance banks and can switch during playback on ESP32-S31. The stage tracks beat and intensity in a Bluetooth A2DP stream to select the next phrase, while vocals drive lip sync.
 
-<img src="docs/images/live-stage-roles.webp" width="584" alt="RIG2 host render of Xiaoyou leaning into a step and Ningxiaoyou turning with both arms raised">
+<img src="docs/images/live-stage-roles.webp" width="500" alt="RIG2 host render of Xiaoyou leaning into a step and Ningxiaoyou turning with both arms raised">
 
 [Build the stage and explore phrase selection](projects/live_stage/README.md) · [Author a RIG2 model](examples/rig2/README.md) · [Stage artwork credits](THIRD_PARTY_NOTICES.md)
 
